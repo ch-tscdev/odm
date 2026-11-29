@@ -242,13 +242,32 @@ public static class RepoInstaller
 
     // ---- Execution ----
 
+    /// <summary>
+    /// Winget 0x8A150114 (APPINSTALLER_CLI_ERROR_INSTALL_UPGRADE_NOT_SUPPORTED): the package is installed, but its manifest
+    /// forbids upgrading it through Winget (e.g. Chocolatey, which updates itself).
+    /// </summary>
+    public const int WingetUpgradeNotSupported = unchecked((int)0x8A150114);
+
     private static async Task<RepoResult> WingetAsync(InstallRepoPayload p, IReadOnlyList<string> extra, TimeSpan timeout, CancellationToken ct)
     {
         var exe = RunsAsUser(p) ? "winget" : ToolLocator.Winget();
-        return exe is null
-            ? Fail("winget was not found (App Installer is missing or not available to the SYSTEM account).")
-            : Summarize(await Exec(p, exe, WingetArguments(p, extra), timeout, ct), WingetOk);
+        if (exe is null)
+        {
+            return Fail("winget was not found (App Installer is missing or not available to the SYSTEM account).");
+        }
+
+        var result = await Exec(p, exe, WingetArguments(p, extra), timeout, ct);
+        return WingetUpgradeRefusedIsFine(p, result.ExitCode)
+            ? new RepoResult(true, $"{result.Output.TrimEnd()}\nInstalled. Winget cannot upgrade this package; the publisher's own update mechanism keeps it current.")
+            : Summarize(result, WingetOk);
     }
+
+    /// <summary>
+    /// Without a pinned version the desired state is "installed": an upgrade refused by the manifest is no failure.
+    /// With a pinned version it is, because the requested version is not installed.
+    /// </summary>
+    public static bool WingetUpgradeRefusedIsFine(InstallRepoPayload p, int exitCode) =>
+        exitCode == WingetUpgradeNotSupported && string.IsNullOrEmpty(p.Version);
 
     private static async Task<RepoResult> ChocolateyAsync(InstallRepoPayload p, IReadOnlyList<string> extra, TimeSpan timeout, CancellationToken ct)
     {

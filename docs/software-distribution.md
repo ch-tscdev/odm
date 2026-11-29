@@ -93,6 +93,9 @@ Winget, Chocolatey, APT, RPM, Flatpak and Snap. ODM stores only the configuratio
 Known limits:
 
 - Winget belongs to the App Installer (MSIX) and is not available to the SYSTEM account everywhere; the agent searches `WindowsApps`.
+- Some Winget packages forbid upgrades through Winget (exit code `0x8A150114`, e.g. `Chocolatey.Chocolatey`, which updates itself).
+  Without a pinned version ODM counts that as installed; with a pinned version it stays a failure. To keep Chocolatey current,
+  add a Chocolatey package `chocolatey` that depends on the Winget package.
 - A fixed version **older** than the installed one is only applied by Chocolatey and APT (downgrade allowed). For Winget, Snap and
   Flatpak uninstall first.
 
