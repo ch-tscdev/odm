@@ -307,9 +307,20 @@ public sealed class DeploymentService(
             }
 
             var package = packages[installation.PackageId];
-            var (jobType, payload) = BuildJob(package, specs[package.Id], version, installation.Removal);
+            Guid? jobId;
+            try
+            {
+                var (jobType, payload) = BuildJob(package, specs[package.Id], version, installation.Removal);
+                jobId = await jobs.EnqueueAsync(installation.DeviceId, jobType, payload, ct);
+            }
+            catch (ArgumentException ex)
+            {
+                // A job that cannot be built or queued must not block the other installations of this run.
+                logger.LogError(ex, "Reconciliation: installation {Installation} of package {Package} could not be queued.",
+                    installation.Id, package.Id);
+                continue;
+            }
 
-            var jobId = await jobs.EnqueueAsync(installation.DeviceId, jobType, payload, ct);
             if (jobId is null)
             {
                 continue; // device has no agent (yet); the next run tries again
