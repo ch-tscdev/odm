@@ -17,10 +17,11 @@ public static class JobTypes
     public const string Ping = AgentJobTypes.Ping;
     public const string InstallPsadt = AgentJobTypes.InstallPsadt;
     public const string InstallRepo = AgentJobTypes.InstallRepo;
+    public const string InstallScript = AgentJobTypes.InstallScript;
     public const string OsUpdate = AgentJobTypes.OsUpdate;
 
-    /// <summary>All types an agent knows.</summary>
-    public static readonly IReadOnlyCollection<string> All = [Ping, InstallPsadt, InstallRepo, OsUpdate];
+    /// <summary>All types an agent knows (a test checks that every AgentJobTypes constant is listed).</summary>
+    public static readonly IReadOnlyCollection<string> All = [Ping, InstallPsadt, InstallRepo, InstallScript, OsUpdate];
 
     /// <summary>Types that users may trigger directly in the UI (the rest results from assignments).</summary>
     public static readonly IReadOnlyCollection<string> UserCreatable = [Ping];
