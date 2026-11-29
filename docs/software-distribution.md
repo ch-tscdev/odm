@@ -96,6 +96,71 @@ Known limits:
 - A fixed version **older** than the installed one is only applied by Chocolatey and APT (downgrade allowed). For Winget, Snap and
   Flatpak uninstall first.
 
+## Script packages
+
+For small jobs without files: set up an APT repository, enable a Windows feature, write a setting. Kind *Script*, platform
+**Linux** (bash) or **Windows** (Windows PowerShell 5.1), fixed after creation. All three scripts are **required**:
+
+| Script | Purpose |
+| --- | --- |
+| Install | Brings the device into the desired state. |
+| Uninstall | Removes it again (assignment action *Uninstall*). |
+| Detection | Exit code `0` = installed, anything else = not installed. If its last output line is a version (`4.9.2`, `1.2.3-1ubuntu1`), ODM shows it as installed version. |
+
+The detection script frames every run, so a script package describes a state, not a one-off command:
+
+- **Install:** detection → install script only if not installed → detection must now report *installed*, otherwise the job fails.
+- **Uninstall:** detection → uninstall script only if installed → detection must now report *not installed*.
+- **Regularly** (`ODM_REPO_REFRESH_HOURS`, default 24 h) every installed script package runs again: if the detection still finds the
+  software nothing happens; if someone removed it, the install script runs again.
+
+How the scripts run:
+
+- **Linux:** `bash` as root, prefixed with `set -euo pipefail` (stops at the first failing command, unset variable or failing pipe),
+  `DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=a`. Exit code `0` = success.
+- **Windows:** `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File` as SYSTEM, prefixed with
+  `$ErrorActionPreference = 'Stop'`. Cmdlet errors stop the script (exit code 1); **exit codes of programs** (`msiexec`, `setup.exe`)
+  do not: check `$LASTEXITCODE` and pass it on with `exit $LASTEXITCODE`. A script that does not call `exit` ends with 0. Exit codes
+  `0`, `1641` and `3010` count as success. The detection script must end with `exit 0` / `exit 1`.
+- Timeout 60 minutes per install/uninstall script, 5 minutes per detection. At most 32,000 characters per script; files belong in a
+  PSADT package.
+- Secrets: `{{secret:NAME}}` anywhere in a script; the values are inserted on the device right before the run, the script files are
+  deleted afterwards and the values are masked in the output. Quote them (`'{{secret:NAME}}'`).
+- Scripts must be safe to run more than once (retries, regular re-runs): `apt-get install` is, `echo … >> file` is not
+  (use `> file` or check first).
+- Changing a script creates a new revision; assignments pick it up like any other change. Needs agent 0.10.0 or later.
+
+Example (Linux, a third-party APT repository; the software itself is an APT package that depends on this script package, so ODM
+reports its real version and updates it through APT):
+
+```bash
+# Install
+curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH | gpg --dearmor --yes -o /usr/share/keyrings/wazuh.gpg
+echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" > /etc/apt/sources.list.d/wazuh.list
+apt-get update
+
+# Detection
+test -f /etc/apt/sources.list.d/wazuh.list && test -f /usr/share/keyrings/wazuh.gpg
+
+# Uninstall
+rm -f /etc/apt/sources.list.d/wazuh.list /usr/share/keyrings/wazuh.gpg
+apt-get update
+```
+
+Example (Windows):
+
+```powershell
+# Install
+Enable-WindowsOptionalFeature -Online -FeatureName TelnetClient -NoRestart | Out-Null
+
+# Detection
+if ((Get-WindowsOptionalFeature -Online -FeatureName TelnetClient).State -eq 'Enabled') { exit 0 }
+exit 1
+
+# Uninstall
+Disable-WindowsOptionalFeature -Online -FeatureName TelnetClient -NoRestart | Out-Null
+```
+
 ## Secrets
 
 **Software → Secrets** (create and change: administrators only). In arguments (and APT environment variables) write `{{secret:NAME}}`. The value is stored

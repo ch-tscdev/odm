@@ -12,10 +12,16 @@ export interface SpecForm {
   arguments: string
   platform: string
   environment: string
+  installScript: string
+  uninstallScript: string
+  detectScript: string
 }
 
 export const repoKinds: PackageKind[] = ['Winget', 'Chocolatey', 'Apt', 'Rpm', 'Flatpak', 'Snap']
-export const allKinds: PackageKind[] = ['Psadt', ...repoKinds]
+export const allKinds: PackageKind[] = ['Psadt', 'Script', ...repoKinds]
+
+/** Kinds with a platform setting (Windows or Linux) instead of a fixed platform. */
+export const hasPlatform = (kind: PackageKind) => kind === 'Psadt' || kind === 'Script'
 
 export function emptySpec(kind: PackageKind): SpecForm {
   return {
@@ -29,6 +35,9 @@ export function emptySpec(kind: PackageKind): SpecForm {
     arguments: '',
     platform: 'Windows',
     environment: '',
+    installScript: '',
+    uninstallScript: '',
+    detectScript: '',
   }
 }
 
@@ -44,6 +53,9 @@ export function specFromDto(spec: PackageSpec): SpecForm {
     arguments: spec.arguments ?? '',
     platform: spec.platform ?? 'Windows',
     environment: spec.environment ?? '',
+    installScript: spec.installScript ?? '',
+    uninstallScript: spec.uninstallScript ?? '',
+    detectScript: spec.detectScript ?? '',
   }
 }
 
@@ -60,5 +72,8 @@ export function specToDto(form: SpecForm): PackageSpec {
     arguments: orNull(form.arguments),
     platform: form.platform,
     environment: form.environment.trim() === '' ? null : form.environment,
+    installScript: form.installScript.trim() === '' ? null : form.installScript,
+    uninstallScript: form.uninstallScript.trim() === '' ? null : form.uninstallScript,
+    detectScript: form.detectScript.trim() === '' ? null : form.detectScript,
   }
 }

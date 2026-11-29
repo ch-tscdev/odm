@@ -75,6 +75,7 @@ builder.Services.AddSingleton<Odm.Agent.Inventory.InventoryCollector>();
 builder.Services.AddSingleton<IJobHandler, PingJobHandler>();
 builder.Services.AddSingleton<IJobHandler, InstallPsadtJobHandler>();
 builder.Services.AddSingleton<IJobHandler, InstallRepoJobHandler>();
+builder.Services.AddSingleton<IJobHandler, InstallScriptJobHandler>();
 builder.Services.AddSingleton<WindowsUpdater>();
 builder.Services.AddSingleton<LinuxUpdater>();
 builder.Services.AddSingleton<IJobHandler, OsUpdateJobHandler>();

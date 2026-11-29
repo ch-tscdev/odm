@@ -100,7 +100,7 @@ internal static class SecretEndpoints
                 }
 
                 string? arguments;
-                if (package.Kind.IsRepo())
+                if (package.Kind.HasRevisions())
                 {
                     var snapshot = await db.Versions.AsNoTracking()
                         .Where(v => v.Id == installation.JobVersionId)

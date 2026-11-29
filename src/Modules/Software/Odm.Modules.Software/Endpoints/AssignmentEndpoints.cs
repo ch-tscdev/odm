@@ -73,7 +73,7 @@ internal static class AssignmentEndpoints
                 }
 
                 // For repo packages the pinned version is in the package configuration, not in the assignment.
-                if (package.Kind.IsRepo())
+                if (package.Kind.HasRevisions())
                 {
                     policy = VersionPolicy.Latest;
                 }
@@ -125,7 +125,7 @@ internal static class AssignmentEndpoints
                 }
 
                 var assignedPackage = await db.Packages.AsNoTracking().SingleAsync(p => p.Id == assignment.PackageId, ct);
-                if (assignedPackage.Kind.IsRepo() && policy == VersionPolicy.Pinned)
+                if (assignedPackage.Kind.HasRevisions() && policy == VersionPolicy.Pinned)
                 {
                     return Invalid("versionPolicy", "For repository packages the version is set in the package configuration.");
                 }

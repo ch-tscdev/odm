@@ -10,7 +10,28 @@
     platformLocked = false,
   }: { kind: PackageKind; spec: SpecForm; secretNames?: string[]; platformLocked?: boolean } = $props()
 
-  const isRepo = $derived(kind !== 'Psadt')
+  const isScript = $derived(kind === 'Script')
+  const isRepo = $derived(kind !== 'Psadt' && kind !== 'Script')
+  const linux = $derived(spec.platform === 'Linux')
+
+  // Placeholders show a complete, realistic example per platform (disappear as soon as something is typed).
+  const examples = {
+    Linux: {
+      install:
+        'curl -fsSL https://packages.example.org/key.gpg | gpg --dearmor --yes -o /usr/share/keyrings/example.gpg\n' +
+        'echo "deb [signed-by=/usr/share/keyrings/example.gpg] https://packages.example.org/apt stable main" > /etc/apt/sources.list.d/example.list\n' +
+        'apt-get update',
+      uninstall: 'rm -f /etc/apt/sources.list.d/example.list /usr/share/keyrings/example.gpg\napt-get update',
+      detect: 'test -f /etc/apt/sources.list.d/example.list',
+    },
+    Windows: {
+      install: 'Enable-WindowsOptionalFeature -Online -FeatureName TelnetClient -NoRestart | Out-Null',
+      uninstall: 'Disable-WindowsOptionalFeature -Online -FeatureName TelnetClient -NoRestart | Out-Null',
+      detect:
+        "if ((Get-WindowsOptionalFeature -Online -FeatureName TelnetClient).State -eq 'Enabled') { exit 0 }\nexit 1",
+    },
+  }
+  const example = $derived(linux ? examples.Linux : examples.Windows)
   const versionKey = $derived(
     (kind === 'Flatpak' || kind === 'Snap' ? `sw.spec.version.${kind}` : 'sw.spec.version') as MessageKey,
   )
@@ -23,7 +44,7 @@
 <div class="grid">
   {#if !isRepo}
     <label>
-      <span>{i18n.t('sw.spec.platform')}</span>
+      <span>{i18n.t(isScript ? 'sw.spec.scriptPlatform' : 'sw.spec.platform')}</span>
       <select bind:value={spec.platform} disabled={platformLocked}>
         <option value="Windows">Windows</option>
         <option value="Linux">Linux</option>
@@ -84,10 +105,27 @@
     {/if}
   {/if}
 
-  <label class="wide">
-    <span>{i18n.t('sw.spec.arguments')}</span>
-    <input bind:value={spec.arguments} maxlength="1000" autocomplete="off" />
-  </label>
+  {#if isScript}
+    <p class="wide muted small intro">{i18n.t(linux ? 'sw.script.linuxHint' : 'sw.script.windowsHint')}</p>
+    <label class="wide">
+      <span>{i18n.t('sw.script.install')}</span>
+      <textarea bind:value={spec.installScript} rows="7" maxlength="32000" required spellcheck="false" autocomplete="off" placeholder={example.install}></textarea>
+    </label>
+    <label class="wide">
+      <span>{i18n.t('sw.script.detect')}</span>
+      <textarea bind:value={spec.detectScript} rows="4" maxlength="32000" required spellcheck="false" autocomplete="off" placeholder={example.detect}></textarea>
+      <span class="small">{i18n.t('sw.script.detectHint')}</span>
+    </label>
+    <label class="wide">
+      <span>{i18n.t('sw.script.uninstall')}</span>
+      <textarea bind:value={spec.uninstallScript} rows="5" maxlength="32000" required spellcheck="false" autocomplete="off" placeholder={example.uninstall}></textarea>
+    </label>
+  {:else}
+    <label class="wide">
+      <span>{i18n.t('sw.spec.arguments')}</span>
+      <input bind:value={spec.arguments} maxlength="1000" autocomplete="off" />
+    </label>
+  {/if}
 
   {#if kind === 'Apt'}
     <label class="wide">
@@ -106,8 +144,8 @@
 </div>
 
 <p class="muted small">
-  {isRepo ? i18n.t('sw.spec.argumentsHint') : i18n.t('sw.spec.argumentsPsadt')}
-  {#if !isRepo && spec.platform === 'Linux'}{i18n.t('sw.spec.platformLinuxHint')}{/if}
+  {#if isScript}{i18n.t('sw.script.flow')}{:else}{isRepo ? i18n.t('sw.spec.argumentsHint') : i18n.t('sw.spec.argumentsPsadt')}{/if}
+  {#if kind === 'Psadt' && spec.platform === 'Linux'}{i18n.t('sw.spec.platformLinuxHint')}{/if}
   {#if secretNames.length > 0}
     {i18n.t('sw.secrets.available')}: {secretNames.map((n) => `{{secret:${n}}}`).join(', ')}
   {/if}
@@ -151,5 +189,11 @@
   .small {
     font-size: 0.85rem;
     margin: 0.4rem 0 0;
+  }
+  .intro {
+    margin: 0;
+  }
+  textarea::placeholder {
+    opacity: 0.55;
   }
 </style>

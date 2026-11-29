@@ -10,7 +10,7 @@ public sealed class DeploymentJobListener(SoftwareDbContext db, DeploymentTrigge
 {
     public async Task OnJobCompletedAsync(JobCompletion completion, CancellationToken ct)
     {
-        if (completion.Type is not (AgentJobTypes.InstallPsadt or AgentJobTypes.InstallRepo))
+        if (completion.Type is not (AgentJobTypes.InstallPsadt or AgentJobTypes.InstallRepo or AgentJobTypes.InstallScript))
         {
             return;
         }

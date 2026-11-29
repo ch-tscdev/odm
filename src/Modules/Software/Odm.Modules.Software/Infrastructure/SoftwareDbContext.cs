@@ -31,7 +31,7 @@ public sealed class SoftwareDbContext(DbContextOptions<SoftwareDbContext> option
             b.HasIndex(p => p.Name).IsUnique();
             b.Property(p => p.Description).HasMaxLength(1024);
             b.Property(p => p.Kind).HasConversion<string>().HasMaxLength(16);
-            b.Property(p => p.SpecJson).HasMaxLength(4000);
+            // Unlimited: script packages carry their scripts here (the validator limits them).
         });
 
         modelBuilder.Entity<PackageVersion>(b =>
@@ -42,7 +42,6 @@ public sealed class SoftwareDbContext(DbContextOptions<SoftwareDbContext> option
             b.Property(v => v.Version).HasMaxLength(64).IsRequired();
             b.Property(v => v.ObjectKey).HasMaxLength(256);
             b.Property(v => v.Sha256).HasMaxLength(64);
-            b.Property(v => v.SpecSnapshot).HasMaxLength(4000);
             b.Property(v => v.Notes).HasMaxLength(1024);
             b.HasIndex(v => new { v.PackageId, v.Version }).IsUnique();
             b.HasOne<SoftwarePackage>().WithMany().HasForeignKey(v => v.PackageId).OnDelete(DeleteBehavior.Cascade);

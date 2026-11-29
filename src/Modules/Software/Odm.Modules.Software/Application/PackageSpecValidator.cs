@@ -28,6 +28,9 @@ public static partial class PackageSpecValidator
     public const int MaxEnvironmentVariables = 20;
     public const int MaxEnvironmentLength = 2000;
 
+    /// <summary>Per script (install, uninstall, detection); files belong in PSADT packages, not in scripts.</summary>
+    public const int MaxScriptLength = 32_000;
+
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
     private static partial Regex EnvironmentNamePattern();
 
@@ -54,10 +57,10 @@ public static partial class PackageSpecValidator
         var source = Clean(dto.Source);
         var remote = Clean(dto.Remote);
         var channel = Clean(dto.Channel);
-        var arguments = Clean(dto.Arguments);
+        var arguments = kind == PackageKind.Script ? null : Clean(dto.Arguments);
         var environment = kind == PackageKind.Apt ? NormalizeEnvironment(dto.Environment, errors) : null;
         string? platform = null;
-        if (kind == PackageKind.Psadt)
+        if (kind.HasPlatformSetting())
         {
             var requested = Clean(dto.Platform);
             if (requested is null || string.Equals(requested, "Windows", StringComparison.OrdinalIgnoreCase))
@@ -74,7 +77,7 @@ public static partial class PackageSpecValidator
             }
         }
 
-        if (kind.IsRepo())
+        if (kind.IsPackageManager())
         {
             if (identifier is null || !IdentifierPattern().IsMatch(identifier))
                 errors["identifier"] = ["Package name/ID is required (letters, digits and . _ + : @ / -)."];
@@ -143,7 +146,17 @@ public static partial class PackageSpecValidator
             }
         }
 
-        spec = new PackageSpec(identifier, version, scope, source, remote, channel, classic, arguments, platform, environment);
+        string? install = null, uninstall = null, detect = null;
+        if (kind == PackageKind.Script)
+        {
+            install = NormalizeScript(dto.InstallScript, "installScript", "Install script", knownSecrets, errors);
+            uninstall = NormalizeScript(dto.UninstallScript, "uninstallScript", "Uninstall script", knownSecrets, errors);
+            detect = NormalizeScript(dto.DetectScript, "detectScript", "Detection script", knownSecrets, errors);
+        }
+
+        spec = new PackageSpec(
+            identifier, version, scope, source, remote, channel, classic, arguments, platform, environment,
+            install, uninstall, detect);
         return errors.Count == 0;
     }
 
@@ -201,6 +214,41 @@ public static partial class PackageSpecValidator
         }
 
         return normalized.Length == 0 ? null : normalized;
+    }
+
+    /// <summary>
+    /// Scripts are mandatory, at most <see cref="MaxScriptLength"/> characters, with Unix line endings (the agent
+    /// writes them in the device's format) and only known secrets.
+    /// </summary>
+    private static string? NormalizeScript(
+        string? text, string field, string label, IReadOnlySet<string> knownSecrets, Dictionary<string, string[]> errors)
+    {
+        var script = text?.Replace("\r\n", "\n").Replace('\r', '\n').Trim('\n', ' ', '\t');
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            errors[field] = [$"{label} is required."];
+            return null;
+        }
+
+        if (script.Length > MaxScriptLength)
+        {
+            errors[field] = [$"{label}: at most {MaxScriptLength} characters."];
+            return null;
+        }
+
+        if (script.Contains('\0'))
+        {
+            errors[field] = [$"{label}: invalid character."];
+            return null;
+        }
+
+        var unknown = SecretReferences.Extract(script).Where(n => !knownSecrets.Contains(n)).ToList();
+        if (unknown.Count > 0)
+        {
+            errors[field] = [$"Unknown secret: {string.Join(", ", unknown)}."];
+        }
+
+        return script + "\n";
     }
 
     private static string Shorten(string value) => value.Length <= 40 ? value : value[..40] + "…";

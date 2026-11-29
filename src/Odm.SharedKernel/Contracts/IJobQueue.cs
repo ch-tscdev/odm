@@ -6,6 +6,7 @@ public static class AgentJobTypes
     public const string Ping = "ping";
     public const string InstallPsadt = "install-psadt";
     public const string InstallRepo = "install-repo";
+    public const string InstallScript = "install-script";
     public const string OsUpdate = "os-update";
 }
 

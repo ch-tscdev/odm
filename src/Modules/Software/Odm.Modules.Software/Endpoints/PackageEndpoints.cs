@@ -120,7 +120,7 @@ internal static partial class PackageEndpoints
                 db.Dependencies.AddRange(dependencyIds.Select(d => PackageDependency.Create(package.Id, d)));
 
                 // Repo packages have no file: the first revision makes them directly assignable.
-                if (kind.IsRepo())
+                if (kind.HasRevisions())
                 {
                     db.Versions.Add(PackageVersion.CreateRevision(package.Id, RevisionLabel(spec, 1), spec));
                 }
@@ -171,9 +171,9 @@ internal static partial class PackageEndpoints
                     return Results.ValidationProblem(errors);
                 }
 
-                if (package.Kind == PackageKind.Psadt)
+                if (package.Kind.HasPlatformSetting())
                 {
-                    // The platform cannot be changed afterwards: uploaded versions are built for one platform.
+                    // The platform cannot be changed afterwards: PSADT versions and scripts are written for one platform.
                     spec = spec with { Platform = package.Spec.Platform };
                 }
 
@@ -192,7 +192,7 @@ internal static partial class PackageEndpoints
                 var changed = package.SpecJson != spec.ToJson();
                 package.Update(request.Description, spec);
 
-                if (changed && package.Kind.IsRepo())
+                if (changed && package.Kind.HasRevisions())
                 {
                     var count = await db.Versions.CountAsync(v => v.PackageId == id, ct);
                     db.Versions.Add(PackageVersion.CreateRevision(id, RevisionLabel(spec, count + 1), spec));
@@ -394,7 +394,7 @@ internal static partial class PackageEndpoints
                         await file!.CopyToAsync(target, ct);
                     }
 
-                    var zipError = PsadtZip.Validate(temp, package.Spec.IsLinuxPsadt);
+                    var zipError = PsadtZip.Validate(temp, package.Spec.IsLinuxPlatform);
                     if (zipError is not null)
                     {
                         return Invalid("file", zipError);
@@ -442,7 +442,8 @@ internal static partial class PackageEndpoints
     private static string RevisionLabel(PackageSpec spec, int number) => $"{spec.Version ?? "latest"} (r{number})";
 
     private static PackageSpecDto ToDto(PackageSpec s) =>
-        new(s.Identifier, s.Version, s.Scope, s.Source, s.Remote, s.Channel, s.Classic, s.Arguments, s.Platform, s.Environment);
+        new(s.Identifier, s.Version, s.Scope, s.Source, s.Remote, s.Channel, s.Classic, s.Arguments, s.Platform, s.Environment,
+            s.InstallScript, s.UninstallScript, s.DetectScript);
 
     private static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });

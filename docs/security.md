@@ -60,6 +60,9 @@ internet access (or with an egress allow list) and look at the connections it tr
 
 ## Known gaps
 
+- Operators can run any command as root/SYSTEM on assigned devices: with PSADT packages and, more directly, with script packages.
+  That is the purpose of the role; give it only to people you would give admin rights on those devices. Every change of a script
+  is a new revision and is recorded in the audit log.
 - Agent updates and PSADT / repository packages are not signed (see above). Planned: sign agent packages with a key that is
   not on the server and let the agent verify the signature.
 - GitHub Actions are referenced by version tag, not by commit SHA; Dependabot keeps the versions current.

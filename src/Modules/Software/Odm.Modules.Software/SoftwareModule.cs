@@ -65,6 +65,7 @@ public sealed class SoftwareModule : IModule
         ProfileEndpoints.Map(endpoints);
         AgentDownloadEndpoint.Map(endpoints);
         SecretEndpoints.Map(endpoints);
+        AgentScriptEndpoint.Map(endpoints);
         StatsEndpoint.Map(endpoints);
         ComplianceEndpoint.Map(endpoints);
     }

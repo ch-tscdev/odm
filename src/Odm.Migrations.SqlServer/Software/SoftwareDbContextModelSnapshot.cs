@@ -178,8 +178,7 @@ namespace Odm.Migrations.SqlServer.Software
                         .HasColumnType("bigint");
 
                     b.Property<string>("SpecSnapshot")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTimeOffset>("UploadedAt")
                         .HasColumnType("datetimeoffset");
@@ -290,8 +289,7 @@ namespace Odm.Migrations.SqlServer.Software
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("SpecJson")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
 

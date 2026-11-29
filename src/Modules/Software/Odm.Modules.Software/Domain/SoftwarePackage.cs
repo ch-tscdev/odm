@@ -15,20 +15,34 @@ public enum PackageKind
     Apt = 3,
     Rpm = 4,
     Flatpak = 5,
-    Snap = 6
+    Snap = 6,
+
+    /// <summary>
+    /// Install, uninstall and detection script (bash on Linux, PowerShell on Windows), typed in the UI. The detection
+    /// script is mandatory: it keeps the kind a software distribution (desired state) rather than one-shot automation.
+    /// </summary>
+    Script = 7
 }
 
 public static class PackageKindExtensions
 {
-    public static bool IsRepo(this PackageKind kind) => kind != PackageKind.Psadt;
+    /// <summary>
+    /// Versions are revisions of the settings (one per change) instead of uploaded files: every kind except PSADT.
+    /// </summary>
+    public static bool HasRevisions(this PackageKind kind) => kind != PackageKind.Psadt;
 
-    /// <summary>Winget and Chocolatey run on Windows only, the rest on Linux only; PSADT depends on its platform setting.</summary>
-    public static bool IsWindowsOnly(this PackageKind kind) =>
-        kind is PackageKind.Psadt or PackageKind.Winget or PackageKind.Chocolatey;
+    /// <summary>Installed and updated by a package manager of the device (identifier required).</summary>
+    public static bool IsPackageManager(this PackageKind kind) => kind is not (PackageKind.Psadt or PackageKind.Script);
 
-    /// <summary>Does the package run on Windows devices (as opposed to Linux ones)?</summary>
+    /// <summary>PSADT and scripts: Windows unless the platform setting says Linux.</summary>
+    public static bool HasPlatformSetting(this PackageKind kind) => kind is PackageKind.Psadt or PackageKind.Script;
+
+    /// <summary>
+    /// Does the package run on Windows devices (as opposed to Linux ones)? Winget and Chocolatey: Windows only;
+    /// APT, RPM, Flatpak, Snap: Linux only; PSADT and scripts: per platform setting.
+    /// </summary>
     public static bool RunsOnWindows(this PackageKind kind, PackageSpec spec) =>
-        kind.IsWindowsOnly() && !(kind == PackageKind.Psadt && spec.IsLinuxPsadt);
+        kind.HasPlatformSetting() ? !spec.IsLinuxPlatform : kind is PackageKind.Winget or PackageKind.Chocolatey;
 }
 
 /// <summary>
@@ -45,20 +59,23 @@ public sealed record PackageSpec(
     bool Classic,
     string? Arguments,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Platform = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Environment = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Environment = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InstallScript = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UninstallScript = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DetectScript = null)
 {
     public const string LinuxPlatform = "Linux";
 
-    /// <summary>PSADT packages: does the package run on Linux (PSAppDeployToolkit-Linux, pwsh)? Default is Windows.</summary>
-    public bool IsLinuxPsadt => string.Equals(Platform, LinuxPlatform, StringComparison.Ordinal);
+    /// <summary>PSADT and script packages: does the package run on Linux? Default is Windows.</summary>
+    public bool IsLinuxPlatform => string.Equals(Platform, LinuxPlatform, StringComparison.Ordinal);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static PackageSpec Empty { get; } = new(null, null, null, null, null, null, false, null);
 
-    /// <summary>Text in which secrets may be referenced ({{secret:NAME}}): additional arguments and environment variables.</summary>
+    /// <summary>Text in which secrets may be referenced ({{secret:NAME}}): arguments, environment variables, scripts.</summary>
     [JsonIgnore]
-    public string SecretText => $"{Arguments}\n{Environment}";
+    public string SecretText => $"{Arguments}\n{Environment}\n{InstallScript}\n{UninstallScript}\n{DetectScript}";
 
     /// <summary>Repo packages without a pinned version are updated automatically by the package manager.</summary>
     public bool AutoUpdate => Version is null;
