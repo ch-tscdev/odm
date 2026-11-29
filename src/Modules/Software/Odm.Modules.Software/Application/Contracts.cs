@@ -3,7 +3,8 @@ namespace Odm.Modules.Software.Application;
 /// <summary>Settings of a package; which fields apply depends on the kind.</summary>
 public sealed record PackageSpecDto(
     string? Identifier, string? Version, string? Scope, string? Source, string? Remote, string? Channel,
-    bool Classic, string? Arguments, string? Platform = null, string? Environment = null);
+    bool Classic, string? Arguments, string? Platform = null, string? Environment = null,
+    string? InstallScript = null, string? UninstallScript = null, string? DetectScript = null);
 
 public sealed record CreatePackageRequest(
     string? Name, string? Description, string? Kind, PackageSpecDto? Spec, List<Guid>? DependsOn = null);
@@ -101,6 +102,16 @@ public sealed record InstallPsadtPayload(
     string? Arguments, bool Uninstall = false);
 
 /// <summary>Content of the job "install-repo": installs or updates a package through the device's package manager.</summary>
+/// <summary>
+/// Script package job. The scripts are not part of the payload (they can be large and may contain secret
+/// references): the agent fetches them for the running job from /agent/v1/scripts/{jobId}.
+/// </summary>
+public sealed record InstallScriptPayload(
+    Guid VersionId, string PackageName, bool Linux, int TimeoutMinutes, bool Uninstall = false);
+
+/// <summary>Scripts of the revision a running job was issued for (agent endpoint).</summary>
+public sealed record JobScriptsDto(string Install, string Uninstall, string Detect);
+
 public sealed record InstallRepoPayload(
     string Manager, string Identifier, string? Version, string? Scope, string? Source, string? Remote,
     string? Channel, bool Classic, string? Arguments, int TimeoutMinutes, bool Uninstall = false,

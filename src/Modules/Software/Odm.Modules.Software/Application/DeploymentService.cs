@@ -266,8 +266,10 @@ public sealed class DeploymentService(
                     continue;
                 }
 
-                // Have the package manager update repo packages without a pinned version regularly.
-                var refresh = packages[key.Package].Kind.IsRepo() && specs[key.Package].AutoUpdate ? repoRefresh : null;
+                // Run regularly again: repo packages without a pinned version (the package manager updates them) and
+                // script packages (the detection script finds software that was removed or broken in the meantime).
+                var kind = packages[key.Package].Kind;
+                var refresh = kind == PackageKind.Script || (kind.HasRevisions() && specs[key.Package].AutoUpdate) ? repoRefresh : null;
                 installation.Evaluate(want.Version, now, refresh);
             }
             else
@@ -336,8 +338,15 @@ public sealed class DeploymentService(
                 Json));
         }
 
-        // Repo package: the settings of the revision apply, not the ones currently being edited.
+        // Repo and script packages: the settings of the revision apply, not the ones currently being edited.
         var spec = PackageSpec.Parse(version.SpecSnapshot);
+        if (package.Kind == PackageKind.Script)
+        {
+            return (AgentJobTypes.InstallScript, JsonSerializer.Serialize(
+                new InstallScriptPayload(version.Id, package.Name, spec.IsLinuxPlatform, InstallTimeoutMinutes, uninstall),
+                Json));
+        }
+
         return (AgentJobTypes.InstallRepo, JsonSerializer.Serialize(
             new InstallRepoPayload(
                 package.Kind.ToString(), spec.Identifier ?? "", spec.Version, spec.Scope, spec.Source, spec.Remote,

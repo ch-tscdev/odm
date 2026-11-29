@@ -178,8 +178,7 @@ namespace Odm.Modules.Software.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<string>("SpecSnapshot")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("UploadedAt")
                         .HasColumnType("timestamp with time zone");
@@ -290,8 +289,7 @@ namespace Odm.Modules.Software.Infrastructure.Migrations
                         .HasColumnType("character varying(128)");
 
                     b.Property<string>("SpecJson")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 

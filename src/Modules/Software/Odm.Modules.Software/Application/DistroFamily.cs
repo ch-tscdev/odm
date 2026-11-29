@@ -32,6 +32,7 @@ public static class DistroFamily
         return kind switch
         {
             PackageKind.Psadt => true, // Linux PSADT: needs pwsh, the agent reports clearly if it is missing
+            PackageKind.Script => true, // bash runs on every distribution
             PackageKind.Apt => !Matches(device.OsName, Rpm),
             PackageKind.Rpm => !Matches(device.OsName, Deb),
             _ => true // Flatpak, Snap

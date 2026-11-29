@@ -87,6 +87,17 @@ public sealed class ServerClient(HttpClient http)
         await source.CopyToAsync(target, ct);
     }
 
+    /// <summary>Scripts of the script package the running job installs or removes (secret references unresolved).</summary>
+    public async Task<Jobs.JobScripts> GetJobScriptsAsync(AgentState state, Guid jobId, CancellationToken ct)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, $"api/agent/v1/scripts/{jobId}");
+        Authorize(message, state);
+
+        using var response = await http.SendAsync(message, ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<Jobs.JobScripts>(Json, ct))!;
+    }
+
     /// <summary>Fetches the values of the secrets the running job refers to (only from the server, never in the job itself).</summary>
     public async Task<IReadOnlyDictionary<string, string>> ResolveSecretsAsync(AgentState state, Guid jobId, CancellationToken ct)
     {

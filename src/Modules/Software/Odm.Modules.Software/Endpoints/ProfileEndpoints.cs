@@ -341,7 +341,7 @@ internal static class ProfileEndpoints
             }
 
             var policy = VersionPolicy.Latest;
-            if (!package.Kind.IsRepo() && !string.IsNullOrWhiteSpace(request.VersionPolicy) &&
+            if (!package.Kind.HasRevisions() && !string.IsNullOrWhiteSpace(request.VersionPolicy) &&
                 (!Enum.TryParse(request.VersionPolicy, true, out policy) || !Enum.IsDefined(policy)))
             {
                 return ([], "Invalid version policy.");

@@ -127,7 +127,7 @@ export interface JobDto {
   output: string | null
 }
 
-export type PackageKind = 'Psadt' | 'Winget' | 'Chocolatey' | 'Apt' | 'Rpm' | 'Flatpak' | 'Snap'
+export type PackageKind = 'Psadt' | 'Winget' | 'Chocolatey' | 'Apt' | 'Rpm' | 'Flatpak' | 'Snap' | 'Script'
 
 /** Package settings; which fields apply depends on the kind. */
 export interface PackageSpec {
@@ -139,10 +139,14 @@ export interface PackageSpec {
   channel: string | null
   classic: boolean
   arguments: string | null
-  /** PSADT only: 'Windows' (default) or 'Linux'. */
+  /** PSADT and scripts: 'Windows' (default) or 'Linux'. */
   platform?: string | null
   /** APT only: environment variables, one NAME=value per line. */
   environment?: string | null
+  /** Scripts only: bash (Linux) or PowerShell (Windows); all three are required. */
+  installScript?: string | null
+  uninstallScript?: string | null
+  detectScript?: string | null
 }
 
 export interface SecretDto {
