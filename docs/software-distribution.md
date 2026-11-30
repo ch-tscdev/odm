@@ -64,6 +64,12 @@ Winget, Chocolatey, APT, RPM, Flatpak and Snap. ODM stores only the configuratio
   manager installs the latest version and ODM has it refreshed every `Software:RepoRefreshHours` (default 24, 0 = never).
   Changing the settings creates a new *revision*; all assigned devices are reconciled to it. Revisions are internal: the
   package page lists them as settings history, everywhere else ODM shows the pinned version or *latest*.
+- **Pinned APT/RPM packages are locked:** otherwise the OS updates (`apt-get upgrade`, `dnf upgrade`) would upgrade them like any
+  other package. The agent (0.11.0 or later) runs `apt-mark hold` after installing a pinned version (RPM: `dnf`/`yum versionlock add`
+  if the versionlock command is available, otherwise the job output warns). Before every ODM run on the package (new version,
+  switch to *latest*, uninstall) the lock is released. Locked packages get **no security updates** either. Pinned APT/RPM packages
+  are also run again every `Software:RepoRefreshHours`: a package moved in the meantime (e.g. a manual upgrade) is brought back to
+  the pinned version and locked again; this also locks pins made before agent 0.11.0.
 - **Installed version:** after a successful installation the agent (0.9.2 or later) asks the package manager which version is
   installed (`dpkg-query`, `rpm -q`, `snap list`, `flatpak info`, `winget list`, Chocolatey's `.nuspec`) and ODM shows it as
   the installed version. If it cannot be determined, the target (pinned version or *latest*) is shown.
