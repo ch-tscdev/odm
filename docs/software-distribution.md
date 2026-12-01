@@ -93,6 +93,9 @@ Winget, Chocolatey, APT, RPM, Flatpak and Snap. ODM stores only the configuratio
 Known limits:
 
 - Winget belongs to the App Installer (MSIX) and is not available to the SYSTEM account everywhere; the agent searches `WindowsApps`.
+- Winget runs as SYSTEM outside an app context. The agent puts the App Installer and VCLibs package folders in front of `PATH`,
+  otherwise winget can fail to start with `0xC0000135` (-1073741515, DLL not found). If it still does, the Visual C++ runtime is
+  missing: install the *Microsoft Visual C++ 2015-2022 Redistributable (x64)* and make it a dependency of the Winget packages.
 - Some Winget packages forbid upgrades through Winget (exit code `0x8A150114`, e.g. `Chocolatey.Chocolatey`, which updates itself).
   Without a pinned version ODM counts that as installed; with a pinned version it stays a failure. To keep Chocolatey current,
   add a Chocolatey package `chocolatey` that depends on the Winget package.
