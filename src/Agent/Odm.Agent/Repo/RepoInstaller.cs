@@ -80,7 +80,15 @@ public static class RepoInstaller
         InstallRepoPayload p, string file, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken ct) =>
         RunsAsUser(p)
             ? UserProcessRunner.RunAsync(p.Manager == "Winget" ? "winget" : file, arguments, timeout, ct)
-            : ProcessRunner.RunAsync(file, arguments, timeout, ct);
+            : ProcessRunner.RunAsync(file, arguments, timeout, ct, p.Manager == "Winget" ? ToolLocator.WingetEnvironment(file) : null);
+
+    /// <summary>0xC0000135 STATUS_DLL_NOT_FOUND: winget.exe itself could not start.</summary>
+    public const int DllNotFound = unchecked((int)0xC0000135);
+
+    private const string WingetDllHint =
+        "winget could not start: a DLL it needs is missing (0xC0000135). As SYSTEM this is usually the Visual C++ runtime. " +
+        "Install the Microsoft Visual C++ 2015-2022 Redistributable (x64) on the device, e.g. as a PSADT package, and make it a " +
+        "dependency of the Winget packages; updating App Installer can help as well.";
 
     private static Task<RepoResult> InstallOrUpdateAsync(
         InstallRepoPayload p, IReadOnlyList<string> extra, IReadOnlyDictionary<string, string> aptEnv, TimeSpan timeout,
@@ -196,7 +204,7 @@ public static class RepoInstaller
                 var exe = RunsAsUser(p) ? "winget" : ToolLocator.Winget();
                 return exe is null
                     ? Fail("winget was not found (App Installer is missing or not available to the SYSTEM account).")
-                    : Summarize(await Exec(p, exe, WingetUninstallArguments(p), timeout, ct), WingetRemoveOk);
+                    : WingetSummary(await Exec(p, exe, WingetUninstallArguments(p), timeout, ct), WingetRemoveOk);
             }
             case "Chocolatey":
             {
@@ -259,7 +267,13 @@ public static class RepoInstaller
         var result = await Exec(p, exe, WingetArguments(p, extra), timeout, ct);
         return WingetUpgradeRefusedIsFine(p, result.ExitCode)
             ? new RepoResult(true, $"{result.Output.TrimEnd()}\nInstalled. Winget cannot upgrade this package; the publisher's own update mechanism keeps it current.")
-            : Summarize(result, WingetOk);
+            : WingetSummary(result, WingetOk);
+    }
+
+    private static RepoResult WingetSummary(ProcessRunner.Result result, IReadOnlyCollection<int> successCodes)
+    {
+        var summary = Summarize(result, successCodes);
+        return result.ExitCode == DllNotFound ? Fail($"{summary.Output}\n{WingetDllHint}") : summary;
     }
 
     /// <summary>
