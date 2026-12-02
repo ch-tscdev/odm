@@ -46,6 +46,52 @@ public static class ToolLocator
         return OnPath("winget.exe");
     }
 
+    /// <summary>
+    /// Environment for winget.exe started as SYSTEM. Outside of an app context Windows does not resolve the package
+    /// dependencies of App Installer, so winget fails to start with 0xC0000135 (DLL not found: VCRUNTIME140.dll,
+    /// MSVCP140.dll) on devices without the Visual C++ runtime. Putting the App Installer folder and the newest VCLibs
+    /// package folders in front of PATH lets the loader find them.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> WingetEnvironment(string wingetExe)
+    {
+        var folders = new List<string>();
+        if (Path.GetDirectoryName(wingetExe) is { } own)
+        {
+            folders.Add(own);
+        }
+
+        try
+        {
+            var apps = Path.GetDirectoryName(Path.GetDirectoryName(wingetExe));
+            var architecture = wingetExe.Contains("_arm64_", StringComparison.OrdinalIgnoreCase) ? "arm64" : "x64";
+            if (apps is not null && Directory.Exists(apps))
+            {
+                foreach (var pattern in new[] { "Microsoft.VCLibs.140.00.UWPDesktop_*", "Microsoft.VCLibs.140.00_*" })
+                {
+                    folders.AddRange(NewestPackageFolders(apps, pattern, architecture));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // Without access to WindowsApps winget starts with the plain PATH.
+        }
+
+        return new Dictionary<string, string> { ["PATH"] = PrependPath(folders, Environment.GetEnvironmentVariable("PATH")) };
+    }
+
+    public static string PrependPath(IEnumerable<string> folders, string? path) =>
+        string.Join(';', folders.Concat((path ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase));
+
+    private static IEnumerable<string> NewestPackageFolders(string apps, string pattern, string architecture) =>
+        Directory.GetDirectories(apps, pattern + "_8wekyb3d8bbwe")
+            .Where(d => Path.GetFileName(d).Contains($"_{architecture}_", StringComparison.OrdinalIgnoreCase))
+            .Select(d => (Directory: d, Version: ParseVersion(Path.GetFileName(d))))
+            .Where(x => x.Version is not null)
+            .OrderByDescending(x => x.Version)
+            .Take(1)
+            .Select(x => x.Directory);
+
     // "Microsoft.DesktopAppInstaller_1.24.2661.0_x64__8wekyb3d8bbwe" -> 1.24.2661.0
     private static Version? ParseVersion(string directoryName)
     {

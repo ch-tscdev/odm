@@ -21,4 +21,16 @@ public class WingetResultTests
     [Fact]
     public void Other_exit_codes_are_not_affected() =>
         Assert.False(RepoInstaller.WingetUpgradeRefusedIsFine(Payload(null), 1));
+
+    [Fact]
+    public void Dll_not_found_is_recognized() =>
+        Assert.Equal(-1073741515, RepoInstaller.DllNotFound);
+
+    [Fact]
+    public void Path_gets_the_package_folders_in_front_without_duplicates()
+    {
+        var path = ToolLocator.PrependPath([@"C:\WA\winget", @"C:\WA\vclibs"], @"C:\Windows\system32;c:\wa\VCLIBS;C:\Windows");
+
+        Assert.Equal(@"C:\WA\winget;C:\WA\vclibs;C:\Windows\system32;C:\Windows", path);
+    }
 }
