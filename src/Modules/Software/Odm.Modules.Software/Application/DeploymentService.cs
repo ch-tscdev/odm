@@ -266,10 +266,14 @@ public sealed class DeploymentService(
                     continue;
                 }
 
-                // Run regularly again: repo packages without a pinned version (the package manager updates them) and
-                // script packages (the detection script finds software that was removed or broken in the meantime).
+                // Run regularly again: repo packages without a pinned version (the package manager updates them),
+                // pinned APT/RPM packages (re-applies version and lock if something moved them, e.g. a manual upgrade)
+                // and script packages (the detection script finds software that was removed or broken in the meantime).
                 var kind = packages[key.Package].Kind;
-                var refresh = kind == PackageKind.Script || (kind.HasRevisions() && specs[key.Package].AutoUpdate) ? repoRefresh : null;
+                var refresh = kind is PackageKind.Script or PackageKind.Apt or PackageKind.Rpm ||
+                              (kind.HasRevisions() && specs[key.Package].AutoUpdate)
+                    ? repoRefresh
+                    : null;
                 installation.Evaluate(want.Version, now, refresh);
             }
             else

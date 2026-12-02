@@ -216,16 +216,24 @@ public static class RepoInstaller
             case "Apt":
             {
                 var apt = ToolLocator.Linux("apt-get");
-                return apt is null
-                    ? Fail("apt-get is not available on this device (not a DEB based distribution).")
-                    : Summarize(await ProcessRunner.RunAsync(apt, AptUninstallArguments(p), timeout, ct, aptEnv), [0]);
+                if (apt is null)
+                {
+                    return Fail("apt-get is not available on this device (not a DEB based distribution).");
+                }
+
+                await VersionLock.ReleaseAptAsync(p.Identifier, aptEnv, ct); // a held package cannot be removed
+                return Summarize(await ProcessRunner.RunAsync(apt, AptUninstallArguments(p), timeout, ct, aptEnv), [0]);
             }
             case "Rpm":
             {
                 var manager = ToolLocator.Linux("dnf") ?? ToolLocator.Linux("yum");
-                return manager is null
-                    ? Fail("dnf/yum is not available on this device (not an RPM based distribution).")
-                    : Summarize(await ProcessRunner.RunAsync(manager, RpmUninstallArguments(p), timeout, ct), [0]);
+                if (manager is null)
+                {
+                    return Fail("dnf/yum is not available on this device (not an RPM based distribution).");
+                }
+
+                await VersionLock.ReleaseRpmAsync(manager, p.Identifier, ct);
+                return Summarize(await ProcessRunner.RunAsync(manager, RpmUninstallArguments(p), timeout, ct), [0]);
             }
             case "Flatpak":
             {
@@ -307,7 +315,19 @@ public static class RepoInstaller
             return Summarize(update, [0], "apt-get update");
         }
 
-        return Summarize(await ProcessRunner.RunAsync(apt, AptArguments(p, extra), timeout, ct, aptEnv), [0]);
+        // Release a hold from an earlier pin first: a held package cannot be changed (new pin, "latest").
+        await VersionLock.ReleaseAptAsync(p.Identifier, aptEnv, ct);
+        var install = Summarize(await ProcessRunner.RunAsync(apt, AptArguments(p, extra), timeout, ct, aptEnv), [0]);
+        if (!install.Success || p.Version is null)
+        {
+            return install;
+        }
+
+        // Pinned version: hold it, otherwise the operating system updates would upgrade it.
+        var holdError = await VersionLock.HoldAptAsync(p.Identifier, aptEnv, ct);
+        return holdError is null
+            ? install with { Output = $"{install.Output}\nVersion held (apt-mark hold {p.Identifier})." }
+            : Fail($"{install.Output}\n{holdError}");
     }
 
     private static async Task<RepoResult> RpmAsync(InstallRepoPayload p, IReadOnlyList<string> extra, TimeSpan timeout, CancellationToken ct)
@@ -321,7 +341,14 @@ public static class RepoInstaller
 
         var installed = (await ProcessRunner.RunAsync(rpm, ["-q", p.Identifier], TimeSpan.FromMinutes(2), ct)).ExitCode == 0;
         var name = Path.GetFileName(manager);
-        return Summarize(await ProcessRunner.RunAsync(manager, RpmArguments(name, installed, p, extra), timeout, ct), [0]);
+        await VersionLock.ReleaseRpmAsync(manager, p.Identifier, ct);
+        var install = Summarize(await ProcessRunner.RunAsync(manager, RpmArguments(name, installed, p, extra), timeout, ct), [0]);
+        if (!install.Success || p.Version is null)
+        {
+            return install;
+        }
+
+        return install with { Output = $"{install.Output}\n{await VersionLock.LockRpmAsync(manager, p.Identifier, ct)}" };
     }
 
     private static async Task<RepoResult> FlatpakAsync(InstallRepoPayload p, IReadOnlyList<string> extra, TimeSpan timeout, CancellationToken ct)

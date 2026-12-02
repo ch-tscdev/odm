@@ -60,6 +60,9 @@
     <label>
       <span>{i18n.t(versionKey)}</span>
       <input bind:value={spec.version} maxlength="64" />
+      {#if (kind === 'Apt' || kind === 'Rpm') && spec.version.trim() !== ''}
+        <span class="small">{i18n.t(kind === 'Apt' ? 'sw.spec.pinHeldApt' : 'sw.spec.pinHeldRpm')}</span>
+      {/if}
     </label>
 
     {#if kind === 'Winget'}

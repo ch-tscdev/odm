@@ -16,7 +16,8 @@
 - **Linux (DEB):** `apt-get update`, then `upgrade --with-new-pkgs`: like `apt upgrade`, updates that need new packages (above all
   kernel updates) are installed, but no package is removed (unlike `full-upgrade`). For *security only* just packages from
   `*-security` sources (plus the new packages they depend on). Old kernels are not removed automatically (`apt autoremove`).
-- **Linux (RPM):** `dnf` or `yum` (`--security` for *security only*).
+  Packages held with `apt-mark hold` (e.g. pinned versions of ODM packages) are left out.
+- **Linux (RPM):** `dnf` or `yum` (`--security` for *security only*); packages locked with `versionlock` are left out.
 - **Restart:** only if the policy allows it, a restart is required and at least 5 minutes remain in the window. It is scheduled with
   a 2-minute delay so the agent can report the result first. A job that reaches the agent just before the window ends (device was offline) is not started.
 - On Linux, if `shutdown` is refused because of an inhibitor (e.g. an open desktop session), the restart is scheduled with `systemd-run ... systemctl reboot --ignore-inhibitors`; the policy's "restart if required" therefore also applies to devices with logged-in users.
