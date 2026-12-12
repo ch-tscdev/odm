@@ -19,6 +19,7 @@ using Odm.Modules.Identity.Infrastructure;
 using Odm.Modules.Identity.Infrastructure.Ldap;
 using Odm.Modules.Identity.Infrastructure.Oidc;
 using Odm.SharedKernel;
+using Odm.SharedKernel.Configuration;
 using Odm.SharedKernel.Contracts;
 using Odm.SharedKernel.Persistence;
 
@@ -39,6 +40,9 @@ public sealed class IdentityModule : IModule
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
             .Validate(o => o.Secret.Length >= 32, "Jwt:Secret must be at least 32 characters long.")
+            .Validate(o => !Placeholders.IsPlaceholder(o.Secret),
+                "Jwt:Secret (ODM_JWT_SECRET) still has the example value from .env.example: anyone could sign tokens with it. " +
+                "Set a random value, e.g. openssl rand -base64 48.")
             .ValidateOnStart();
 
         services.Configure<BootstrapAdminOptions>(configuration.GetSection("Identity:BootstrapAdmin"));
@@ -288,12 +292,20 @@ public sealed class IdentityModule : IModule
 
         await db.MigrateOdmAsync(ct);
 
+        var bootstrap = sp.GetRequiredService<IOptions<BootstrapAdminOptions>>().Value;
         if (await db.Users.AnyAsync(ct))
         {
+            await RepairPlaceholderAdminPasswordAsync(db, sp.GetRequiredService<IPasswordHasher>(), bootstrap, logger, ct);
             return;
         }
 
-        var bootstrap = sp.GetRequiredService<IOptions<BootstrapAdminOptions>>().Value;
+        if (Placeholders.IsPlaceholder(bootstrap.Password))
+        {
+            throw new InvalidOperationException(
+                "Identity:BootstrapAdmin:Password (ODM_ADMIN_PASSWORD) still has the example value from .env.example. " +
+                "Set your own password before the first start.");
+        }
+
         if (string.IsNullOrWhiteSpace(bootstrap.UserName) || string.IsNullOrEmpty(bootstrap.Password))
         {
             logger.LogWarning(
@@ -305,5 +317,40 @@ public sealed class IdentityModule : IModule
         db.Users.Add(User.Create(bootstrap.UserName, "Administrator", hasher.Hash(bootstrap.Password), UserRole.Admin));
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Initial administrator '{UserName}' was created.", bootstrap.UserName);
+    }
+
+    /// <summary>
+    /// Installations from before this check may still have the bootstrap administrator with the public example password.
+    /// If ODM_ADMIN_PASSWORD now holds a real password, it replaces the example password (and ends all sessions);
+    /// if it still holds the example, ODM does not start. A password changed in ODM is never touched.
+    /// </summary>
+    private static async Task RepairPlaceholderAdminPasswordAsync(
+        IdentityDbContext db, IPasswordHasher hasher, BootstrapAdminOptions bootstrap, ILogger logger, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(bootstrap.UserName))
+        {
+            return;
+        }
+
+        var name = bootstrap.UserName.Trim();
+        var admin = await db.Users.SingleOrDefaultAsync(u => u.UserName == name, ct);
+        var candidates = new[] { Placeholders.FormerAdminPassword, bootstrap.Password }.Where(Placeholders.IsPlaceholder).Distinct();
+        if (admin is null || !candidates.Any(p => hasher.Verify(p, admin.PasswordHash)))
+        {
+            return;
+        }
+
+        if (Placeholders.IsPlaceholder(bootstrap.Password) || string.IsNullOrEmpty(bootstrap.Password))
+        {
+            throw new InvalidOperationException(
+                $"The administrator '{name}' still has the example password from .env.example. Set your own password in " +
+                "ODM_ADMIN_PASSWORD and start ODM again: it then replaces the example password.");
+        }
+
+        admin.SetPasswordHash(hasher.Hash(bootstrap.Password));
+        await db.SaveChangesAsync(ct);
+        logger.LogWarning(
+            "The administrator '{UserName}' had the example password from .env.example; it was replaced by ODM_ADMIN_PASSWORD.",
+            name);
     }
 }
