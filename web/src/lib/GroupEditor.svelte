@@ -17,6 +17,8 @@
   let { id = null }: { id?: string | null } = $props()
 
   const fields: GroupField[] = ['Name', 'OsFamily', 'OsName', 'OsVersion', 'PrimaryUser', 'OrgUnit', 'CostCenter']
+  /** Reported by the device itself: a manipulated device could pretend to match. */
+  const reportedFields: GroupField[] = ['OsFamily', 'OsName', 'OsVersion']
   const operators: MatchOperator[] = ['Is', 'StartsWith', 'EndsWith', 'Contains']
   const osFamilies = ['Windows', 'Linux']
 
@@ -24,6 +26,7 @@
   let description = $state('')
   let matchMode = $state<MatchMode>('All')
   let rules = $state<GroupRule[]>([{ field: 'Name', operator: 'StartsWith', value: '' }])
+  const usesReported = $derived(rules.some((r) => reportedFields.includes(r.field)))
   let isCatchAll = $state(false)
   let countsForCatchAll = $state(true)
 
@@ -188,7 +191,7 @@
           <div class="rule">
             <select bind:value={rule.field} onchange={() => fieldChanged(rule)} disabled={readOnly}>
               {#each fields as f}
-                <option value={f}>{i18n.t(`field.${f}` as MessageKey)}</option>
+                <option value={f}>{i18n.t(`field.${f}` as MessageKey)}{reportedFields.includes(f) ? ` (${i18n.t('groups.reported')})` : ''}</option>
               {/each}
             </select>
 
@@ -222,6 +225,9 @@
 
         {#if !readOnly}
           <button type="button" onclick={addRule}>+ {i18n.t('groups.addRule')}</button>
+        {/if}
+        {#if usesReported}
+          <p class="muted small">{i18n.t('groups.reportedHint')}</p>
         {/if}
       </fieldset>
 
@@ -273,6 +279,10 @@
     gap: 0.35rem;
     font-size: 0.85rem;
     color: var(--muted);
+  }
+  .small {
+    font-size: 0.85rem;
+    margin: 0.4rem 0 0;
   }
   fieldset {
     border: 1px solid var(--border);

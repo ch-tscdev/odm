@@ -4,7 +4,10 @@ Groups are **dynamic**: their members follow from rules on device fields (name, 
 organisational unit, cost center). *All rules* or *any rule* must match; text comparisons ignore case. A group without rules
 contains no devices. Membership is evaluated whenever it is needed, so new or changed devices join and leave groups by themselves.
 
-Name, OS name and OS version are reported by the agent; primary user, organisational unit and cost center are set in ODM.
+OS family, OS name and OS version are **reported by the device** (marked so in the rule editor): a manipulated device can fake
+them and join the group. The name is reported too, but a change only applies once it is accepted in ODM. Primary user,
+organisational unit and cost center are set in ODM. Packages with secrets should therefore not reach devices through rules on
+reported fields alone; narrow such groups down with a field set in ODM as well.
 
 ## Catch-all groups
 
