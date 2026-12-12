@@ -13,6 +13,10 @@
   const isScript = $derived(kind === 'Script')
   const isRepo = $derived(kind !== 'Psadt' && kind !== 'Script')
   const linux = $derived(spec.platform === 'Linux')
+  // Command lines are readable by every local user on Linux (ps, /proc/<pid>/cmdline).
+  const runsOnLinux = $derived(
+    kind === 'Apt' || kind === 'Rpm' || kind === 'Flatpak' || kind === 'Snap' || (kind === 'Psadt' && linux),
+  )
 
   // Placeholders show a complete, realistic example per platform (disappear as soon as something is typed).
   const examples = {
@@ -127,6 +131,9 @@
     <label class="wide">
       <span>{i18n.t('sw.spec.arguments')}</span>
       <input bind:value={spec.arguments} maxlength="1000" autocomplete="off" />
+      {#if runsOnLinux && spec.arguments.includes('{{secret:')}
+        <span class="small warn">{i18n.t('sw.spec.secretArgsLinux')}</span>
+      {/if}
     </label>
   {/if}
 
@@ -195,6 +202,9 @@
   }
   .intro {
     margin: 0;
+  }
+  .warn {
+    color: var(--warning, var(--danger));
   }
   textarea::placeholder {
     opacity: 0.55;

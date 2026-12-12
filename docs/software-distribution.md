@@ -179,8 +179,11 @@ Disable-WindowsOptionalFeature -Online -FeatureName TelnetClient -NoRestart | Ou
 encrypted (AES-256-GCM), never shown and not shipped with the job: the agent fetches it at execution time, only for secrets
 the running job uses, and removes secret values from the output before reporting.
 
-Limits: during installation the value is on the installer's command line (visible to local administrators), and anyone who may
-edit packages can pass a secret to arbitrary arguments. Treat secrets as credentials that operators may *use*, not *read*.
+Limits: in **arguments** the value is on the installer's command line while it runs. On Windows only administrators can read
+other users' command lines; on **Linux every local user can** (`ps`, `/proc/<pid>/cmdline`), so the form warns. On Linux prefer
+APT environment variables (readable by root only) or a script package (the script file is readable by root only). Anyone who
+may edit packages can pass a secret to arbitrary arguments or scripts: treat secrets as credentials that operators may *use*,
+not *read*.
 
 ## Software profiles
 
