@@ -11,6 +11,7 @@ using Odm.Modules.Notifications;
 using Odm.Modules.OsUpdates;
 using Odm.Modules.Software;
 using Odm.SharedKernel;
+using Odm.SharedKernel.Configuration;
 using Odm.SharedKernel.Net;
 using Odm.Host;
 using Odm.SharedKernel.Persistence;
@@ -109,6 +110,16 @@ if (forwardedHeaders && builder.Configuration.GetValue<bool>("Proxy:TrustAllProx
 {
     app.Logger.LogWarning(
         "Proxy:TrustAllProxies is set: X-Forwarded-For is believed from every peer. Make sure the server is reachable only through the proxy.");
+}
+
+// Database and package store passwords with an example value from .env.example: not fatal (the bundled database and store
+// are reachable only inside the Docker network, and changing them needs a manual step), but worth knowing.
+if (Placeholders.IsPlaceholder(builder.Configuration["Storage:S3:SecretKey"]) ||
+    (builder.Configuration["Database:ConnectionString"] ?? "").Contains("Password=" + Placeholders.Prefix, StringComparison.OrdinalIgnoreCase))
+{
+    app.Logger.LogWarning(
+        "The database or package store password still has the example value from .env.example (ODM_DB_PASSWORD / ODM_S3_PASSWORD). " +
+        "Change it, see docs/operations.md.");
 }
 
 // Remember the directly connected peer before forwarded headers replace the remote address: only trusted proxies

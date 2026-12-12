@@ -1,8 +1,11 @@
 using System.Security.Claims;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using Odm.Modules.Audit.Infrastructure;
 using Odm.Modules.Identity.Domain;
 using Odm.Modules.Identity.Infrastructure;
+using Odm.Modules.Identity.Infrastructure.Ldap;
+using Odm.Modules.Identity.Infrastructure.Oidc;
 using Xunit;
 
 namespace Odm.Tests;
@@ -41,10 +44,15 @@ public class SessionSecurityTests
 
     private static ClaimsPrincipal Principal(params Claim[] claims) => new(new ClaimsIdentity(claims, "test"));
 
+    private static SessionValidator Validator(bool ldapEnabled = false, params string[] oidcProviders) =>
+        new(null!, new MemoryCache(new MemoryCacheOptions()),
+            Options.Create(new LdapOptions { Enabled = ldapEnabled }),
+            Options.Create(new OidcOptions { Providers = oidcProviders.Select(id => new OidcProviderOptions { Id = id }).ToList() }));
+
     [Fact]
     public async Task Directory_users_are_not_checked_against_the_database()
     {
-        var validator = new SessionValidator(null!, new MemoryCache(new MemoryCacheOptions()));
+        var validator = Validator(ldapEnabled: true, "entra");
         Assert.True(await validator.IsValidAsync(
             Principal(new Claim("sub", Guid.NewGuid().ToString()), new Claim("idp", "ldap")), CancellationToken.None));
         Assert.True(await validator.IsValidAsync(
@@ -52,9 +60,30 @@ public class SessionSecurityTests
     }
 
     [Fact]
+    public async Task External_tokens_need_their_sign_in_method_configured()
+    {
+        var validator = Validator(ldapEnabled: false, "entra");
+        Assert.False(await validator.IsValidAsync(
+            Principal(new Claim("sub", Guid.NewGuid().ToString()), new Claim("idp", "ldap")), CancellationToken.None));
+        Assert.False(await validator.IsValidAsync(
+            Principal(new Claim("sub", Guid.NewGuid().ToString()), new Claim("idp", "oidc:keycloak")), CancellationToken.None));
+        Assert.False(await validator.IsValidAsync(
+            Principal(new Claim("sub", Guid.NewGuid().ToString()), new Claim("idp", "something")), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("please-set-a-secret-of-at-least-32-characters", true)]
+    [InlineData("please-change", true)]
+    [InlineData("  Please-Change ", true)]
+    [InlineData("X7f3kP9qL2mN8vB4cR6tY1wE5uI0oA3s", false)]
+    [InlineData("", false)]
+    public void Example_values_are_recognized(string value, bool placeholder) =>
+        Assert.Equal(placeholder, Odm.SharedKernel.Configuration.Placeholders.IsPlaceholder(value));
+
+    [Fact]
     public async Task Local_tokens_without_stamp_are_rejected()
     {
-        var validator = new SessionValidator(null!, new MemoryCache(new MemoryCacheOptions()));
+        var validator = Validator();
         Assert.False(await validator.IsValidAsync(
             Principal(new Claim("sub", Guid.NewGuid().ToString())), CancellationToken.None));
         Assert.False(await validator.IsValidAsync(

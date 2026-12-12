@@ -34,6 +34,20 @@ Required values in `.env`:
 | `ODM_S3_PASSWORD` | package store password (at least 8 characters) |
 | `ODM_SECRETS_KEY` | master key for stored secrets, `openssl rand -base64 32`. **Keep it safe: without it, stored secrets are unreadable.** |
 
+### Example values
+
+Never keep a value from older `.env.example` files (`please-change`, `please-set-…`); they are public.
+
+- **`ODM_JWT_SECRET`** with an example value: ODM does not start. Whoever knows the key can sign administrator tokens.
+  Set a random value (`openssl rand -base64 48`) and start again; everybody has to sign in again.
+- **`ODM_ADMIN_PASSWORD`** with an example value: ODM does not start before the first user exists. If the bootstrap
+  administrator still has the old example password `please-change`, ODM does not start either; set your own password in
+  `ODM_ADMIN_PASSWORD` and start again, it then replaces the example password. A password changed in ODM is never touched.
+- **`ODM_DB_PASSWORD` / `ODM_S3_PASSWORD`** with an example value: ODM logs a warning (the bundled database and store are
+  only reachable inside the Docker network). To change the database password:
+  `docker compose exec db psql -U odm -c "ALTER USER odm PASSWORD 'new password'"`, then set `ODM_DB_PASSWORD` and run
+  `docker compose up -d`. For the package store set `ODM_S3_PASSWORD` and run `docker compose up -d`.
+
 ## Configuration reference
 
 The server reads `appsettings.json` and environment variables (`Section__Key`). With Docker Compose you set them only
