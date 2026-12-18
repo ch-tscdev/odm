@@ -27,6 +27,26 @@ public class AptEnvironmentTests
     }
 
     [Fact]
+    public void Rpm_variables_are_accepted()
+    {
+        var (ok, spec, errors) = Validate(PackageKind.Rpm, "HTTP_PROXY=http://proxy:3128");
+
+        Assert.True(ok, string.Join("; ", errors.SelectMany(e => e.Value)));
+        Assert.Equal("HTTP_PROXY=http://proxy:3128", spec.Environment);
+        Assert.False(Validate(PackageKind.Rpm, "LC_ALL=de_CH.UTF-8").Ok);
+    }
+
+    [Fact]
+    public void Fixed_rpm_variables_win_over_own_ones()
+    {
+        var merged = RepoInstaller.RpmEnvironmentWith(new Dictionary<string, string> { ["LC_ALL"] = "de_CH.UTF-8", ["A"] = "1" });
+
+        Assert.Equal("C", merged["LC_ALL"]);
+        Assert.Equal("1", merged["A"]);
+        Assert.False(merged.ContainsKey("DEBIAN_FRONTEND"));
+    }
+
+    [Fact]
     public void Empty_environment_leaves_the_json_unchanged()
     {
         var (ok, spec, _) = Validate(PackageKind.Apt, "  \n ");
@@ -39,7 +59,7 @@ public class AptEnvironmentTests
     [Fact]
     public void Other_kinds_ignore_the_environment()
     {
-        var (ok, spec, _) = Validate(PackageKind.Rpm, "A=1");
+        var (ok, spec, _) = Validate(PackageKind.Snap, "A=1");
 
         Assert.True(ok);
         Assert.Null(spec.Environment);

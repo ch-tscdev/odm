@@ -137,7 +137,7 @@
     </label>
   {/if}
 
-  {#if kind === 'Apt'}
+  {#if kind === 'Apt' || kind === 'Rpm'}
     <label class="wide">
       <span>{i18n.t('sw.spec.environment')}</span>
       <textarea
@@ -148,7 +148,7 @@
         autocomplete="off"
         placeholder={'HTTP_PROXY=http://proxy.example.org:3128'}
       ></textarea>
-      <span class="small">{i18n.t('sw.spec.environmentHint')}</span>
+      <span class="small">{i18n.t(kind === 'Apt' ? 'sw.spec.environmentHint' : 'sw.spec.environmentHintRpm')}</span>
     </label>
   {/if}
 </div>

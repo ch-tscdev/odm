@@ -35,7 +35,7 @@ public static partial class PackageSpecValidator
     private static partial Regex EnvironmentNamePattern();
 
     /// <summary>
-    /// Set by the agent for unattended APT runs (DEBIAN_FRONTEND, NEEDRESTART_MODE, LC_ALL) or controlling which
+    /// Set by the agent for unattended APT/dnf runs (DEBIAN_FRONTEND, NEEDRESTART_MODE, LC_ALL) or controlling which
     /// program and libraries run at all (PATH, LD_*): not overridable.
     /// </summary>
     private static readonly HashSet<string> ReservedEnvironmentNames =
@@ -58,7 +58,7 @@ public static partial class PackageSpecValidator
         var remote = Clean(dto.Remote);
         var channel = Clean(dto.Channel);
         var arguments = kind == PackageKind.Script ? null : Clean(dto.Arguments);
-        var environment = kind == PackageKind.Apt ? NormalizeEnvironment(dto.Environment, errors) : null;
+        var environment = kind is PackageKind.Apt or PackageKind.Rpm ? NormalizeEnvironment(dto.Environment, errors) : null;
         string? platform = null;
         if (kind.HasPlatformSetting())
         {
