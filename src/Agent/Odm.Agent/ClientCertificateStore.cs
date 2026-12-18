@@ -34,6 +34,20 @@ public sealed class ClientCertificateStore(AgentStateStore store, ILogger<Client
         }
     }
 
+    /// <summary>
+    /// Stops using the current certificate (its files are deleted with the registration). A new one comes with the
+    /// next registration.
+    /// </summary>
+    public void Forget()
+    {
+        lock (_gate)
+        {
+            _current?.Dispose();
+            _current = null;
+            _loaded = true;
+        }
+    }
+
     /// <summary>New key pair and CSR (PEM). The key is only adopted with <see cref="Save"/>.</summary>
     public (ECDsa Key, string CsrPem) CreateRequest()
     {

@@ -37,10 +37,37 @@ public sealed class AgentWorker(
                 state ??= await store.LoadAsync(stoppingToken) ?? await RegisterAsync(stoppingToken);
                 delay = await HeartbeatAsync(state, stoppingToken);
                 failures = 0;
+                await DropUnneededTokenAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
+            }
+            catch (AgentUnknownException) when (state is not null)
+            {
+                // The server itself says this agent no longer exists (device deleted, credentials revoked). Only then,
+                // and only with a registration token that was just installed (install command with -Token / --token),
+                // does the agent register again. A 401 for any other reason (reverse proxy, certificate, secret) never
+                // leads here, so a configuration error elsewhere cannot make devices register again.
+                if (!string.IsNullOrWhiteSpace(_registrationToken))
+                {
+                    logger.LogWarning(
+                        "The server no longer knows this agent (device deleted in ODM?). " +
+                        "Registering again with the configured registration token.");
+                    certificates.Forget();
+                    store.DeleteRegistration();
+                    state = null;
+                    failures = 0;
+                    delay = TimeSpan.Zero;
+                    continue;
+                }
+
+                failures++;
+                delay = Backoff(failures);
+                logger.LogError(
+                    "The server no longer knows this agent, e.g. because the device was deleted in ODM. To register it " +
+                    "again, create a registration token and run the install command with it. Next attempt in {Delay:N0} s.",
+                    delay.TotalSeconds);
             }
             catch (Exception ex)
             {
@@ -52,9 +79,40 @@ public sealed class AgentWorker(
         }
     }
 
+    // The configuration is read once at start (no reload); the token is dropped from memory and file once it is not needed.
+    private string? _registrationToken = options.Value.RegistrationToken;
+
+    /// <summary>
+    /// A registered agent that reaches the server does not need a registration token (e.g. the install command was run
+    /// again with -Token on a working device). Remove it right away, so that it cannot be used later by surprise.
+    /// </summary>
+    private async Task DropUnneededTokenAsync(CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_registrationToken))
+        {
+            return;
+        }
+
+        _registrationToken = null;
+        await ClearTokenFileAsync(ct);
+        logger.LogInformation("The agent is registered; the registration token from the installation is not needed and was removed.");
+    }
+
+    private async Task ClearTokenFileAsync(CancellationToken ct)
+    {
+        try
+        {
+            await store.ClearRegistrationTokenAsync(ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            logger.LogWarning(ex, "The registration token could not be removed from the configuration file.");
+        }
+    }
+
     private async Task<AgentState> RegisterAsync(CancellationToken ct)
     {
-        var token = options.Value.RegistrationToken;
+        var token = _registrationToken;
         if (string.IsNullOrWhiteSpace(token))
         {
             throw new InvalidOperationException(
@@ -103,15 +161,8 @@ public sealed class AgentWorker(
 
         logger.LogInformation("Agent registered (device {DeviceId}).", state.DeviceId);
 
-        try
-        {
-            await store.ClearRegistrationTokenAsync(ct);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            logger.LogWarning(ex, "The registration token could not be removed from the configuration file.");
-        }
-
+        _registrationToken = null;
+        await ClearTokenFileAsync(ct);
         return state;
     }
 

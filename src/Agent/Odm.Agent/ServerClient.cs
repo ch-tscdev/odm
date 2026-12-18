@@ -54,9 +54,25 @@ public sealed class ServerClient(HttpClient http)
         Authorize(message, state);
 
         using var response = await http.SendAsync(message, ct);
+        if (IsUnknownAgent(response))
+        {
+            throw new AgentUnknownException();
+        }
+
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<HeartbeatResponse>(Json, ct))!;
     }
+
+    /// <summary>
+    /// 401 that the server itself marks as "this agent no longer exists" (device deleted, credentials revoked). A 401 for
+    /// any other reason, e.g. from a misconfigured reverse proxy, does not carry the header.
+    /// </summary>
+    public static bool IsUnknownAgent(HttpResponseMessage response) =>
+        response.StatusCode == System.Net.HttpStatusCode.Unauthorized &&
+        response.Headers.TryGetValues(UnknownAgentHeader, out var values) &&
+        values.Any(v => string.Equals(v, "unknown", StringComparison.OrdinalIgnoreCase));
+
+    public const string UnknownAgentHeader = "X-Odm-Agent-Status";
 
     /// <summary>Requests a (new) client certificate. The response contains the certificate and the CA certificate.</summary>
     public async Task<CertificateResponse> RequestCertificateAsync(AgentState state, string csrPem, CancellationToken ct)
@@ -129,3 +145,7 @@ public sealed class ServerClient(HttpClient http)
     private static void Authorize(HttpRequestMessage message, AgentState state) =>
         message.Headers.Authorization = new AuthenticationHeaderValue("Agent", $"{state.AgentId}.{state.Secret}");
 }
+
+/// <summary>The server no longer knows this agent (its device was deleted or its credentials were revoked).</summary>
+public sealed class AgentUnknownException()
+    : Exception("The server no longer knows this agent (device deleted in ODM or credentials revoked).");
