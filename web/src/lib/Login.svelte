@@ -9,12 +9,15 @@
   let busy = $state(false)
   let errorKey = $state<MessageKey | null>(null)
   let providers = $state<OidcProviderDto[]>([])
+  let userNameInput = $state<HTMLInputElement>()
 
   const oidcErrorKey = $derived<MessageKey | null>(
     auth.oidcError === 'denied' ? 'login.oidcDenied' : auth.oidcError ? 'login.oidcFailed' : null,
   )
 
   onMount(async () => {
+    // Cursor in the user name field, so that one can start typing right away.
+    userNameInput?.focus()
     try {
       providers = await api.oidcProviders()
     } catch {
@@ -48,7 +51,7 @@
 
     <label>
       <span>{i18n.t('login.userName')}</span>
-      <input bind:value={userName} autocomplete="username" required />
+      <input bind:this={userNameInput} bind:value={userName} autocomplete="username" required />
     </label>
 
     <label>
