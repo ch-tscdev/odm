@@ -182,6 +182,30 @@ api.MapGet("/system/info", (IConfiguration configuration) =>
     })
     .RequireAuthorization(Odm.SharedKernel.Policies.Admin);
 
+// Environment banner (e.g. "INT"), also shown on the sign-in page so nobody signs in to the wrong instance.
+string[] bannerColors = ["red", "orange", "yellow", "green", "blue", "gray"];
+var bannerText = app.Configuration["Ui:Banner:Text"]?.Trim() ?? "";
+if (bannerText.Length > 100)
+{
+    bannerText = bannerText[..100];
+}
+
+var bannerColor = app.Configuration["Ui:Banner:Color"]?.Trim().ToLowerInvariant() ?? "";
+if (!bannerColors.Contains(bannerColor))
+{
+    if (bannerColor.Length > 0)
+    {
+        app.Logger.LogWarning("Ui:Banner:Color {Color} is unknown (allowed: {Allowed}); using orange.", bannerColor, string.Join(", ", bannerColors));
+    }
+
+    bannerColor = "orange";
+}
+
+api.MapGet("/system/banner", () => bannerText.Length == 0
+        ? Results.Ok(new { Text = (string?)null, Color = bannerColor })
+        : Results.Ok(new { Text = (string?)bannerText, Color = bannerColor }))
+    .AllowAnonymous();
+
 api.MapFallback(() => Results.NotFound());
 
 // SPA-Fallback (Production: Frontend liegt in wwwroot)

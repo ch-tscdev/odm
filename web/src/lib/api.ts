@@ -661,6 +661,13 @@ export interface ChannelResultDto {
   error: string | null
 }
 
+export type BannerColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'gray'
+
+export interface BannerDto {
+  text: string | null
+  color: BannerColor
+}
+
 export interface SystemInfoDto {
   version: string
   runtime: string
@@ -685,6 +692,7 @@ export const api = {
   notifications: () => request<NotificationsDto>('/notifications'),
   notificationsTest: () => request<ChannelResultDto[]>('/notifications/test', { method: 'POST' }),
   systemInfo: () => request<SystemInfoDto>('/system/info'),
+  banner: () => request<BannerDto>('/system/banner'),
   device: (id: string) => request<DeviceDto>(`/devices/${id}`),
   deviceGroups: (id: string) => request<DeviceGroupRefDto[]>(`/devices/${id}/groups`),
   deviceInstallations: (id: string) => request<InstallationDto[]>(`/software/installations/by-device?deviceId=${id}`),

@@ -74,6 +74,7 @@ through the `.env` variable in the last column; Kubernetes uses the Helm values 
 | `Proxy:TrustedProxies` | empty | addresses / CIDR ranges of trusted proxies; **required** with `Proxy:ForwardedHeaders` (the server does not start without it) | `ODM_TRUSTED_PROXY` |
 | `Proxy:TrustAllProxies` | `false` | believe `X-Forwarded-*` from every peer instead; only if ODM is reachable through the proxy alone (Helm sets it when no ranges are given) | `ODM_PROXY_TRUST_ALL` |
 | `Tls:CertificateFile` / `KeyFile` / `Port` | / / 8443 | HTTPS directly at ODM with PEM files (in Compose: file names in `./certs`) | `ODM_TLS_CERT`, `ODM_TLS_KEY`, `ODM_TLS_PORT` |
+| `Ui:Banner:Text` / `Color` | empty / `orange` | strip at the top of the UI (also on the sign-in page and in the browser tab title) to tell instances apart, e.g. `INT`; colours `red`, `orange`, `yellow`, `green`, `blue`, `gray`; the text is readable without signing in | `ODM_BANNER_TEXT`, `ODM_BANNER_COLOR` |
 | `Notifications:*` | off | see [Notifications](#notifications) | `ODM_NOTIFY_*`, `ODM_SMTP_*`, `ODM_WEBHOOK_*` |
 | retention settings | | see [Housekeeping and retention](#housekeeping-and-retention) | `ODM_RETENTION_*` |
 | `Logging:LogLevel:Default` / `Odm` | `Information` | log level of everything / of ODM's own components | `ODM_LOG_LEVEL`, `ODM_LOG_LEVEL_ODM` |

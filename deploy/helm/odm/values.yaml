@@ -90,6 +90,11 @@ ldap:
 software:
   maxPackageMegabytes: 4096
 
+# Strip at the top of the UI to tell instances apart (e.g. "INT"); empty = none. Colour: red | orange | yellow | green | blue | gray
+banner:
+  text: ""
+  color: orange
+
 # Additional environment variables (e.g. Identity__Oidc__* or Kestrel__Endpoints__*), as in docker-compose.yml.
 extraEnv: []
 #  - name: Identity__Oidc__PublicBaseUrl

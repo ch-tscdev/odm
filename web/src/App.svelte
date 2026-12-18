@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type SystemInfoDto } from './lib/api'
+  import { api, type BannerDto, type SystemInfoDto } from './lib/api'
   import DeviceDetail from './lib/DeviceDetail.svelte'
   import Devices from './lib/Devices.svelte'
   import Dashboard from './lib/Dashboard.svelte'
@@ -43,6 +43,16 @@
   const packageId = $derived(router.path.startsWith('/software/') ? router.path.slice('/software/'.length) : null)
   const profileId = $derived(router.path.startsWith('/profiles/') ? router.path.slice('/profiles/'.length) : null)
   let info = $state<SystemInfoDto | null>(null)
+  let banner = $state<BannerDto | null>(null)
+  $effect(() => {
+    api.banner().then(
+      (b) => {
+        banner = b.text ? b : null
+        if (banner) document.title = `[${banner.text}] ${document.title}`
+      },
+      () => (banner = null),
+    )
+  })
   let passwordDialog: PasswordDialog
   $effect(() => {
     if (auth.isAuthenticated && auth.isAdmin) {
@@ -77,7 +87,10 @@
   )
 </script>
 
-<div class="shell" class:authed={auth.isAuthenticated} class:collapsed>
+<div class="shell" class:authed={auth.isAuthenticated} class:collapsed class:has-banner={banner}>
+  {#if banner}
+    <div class={`banner banner-${banner.color}`} role="status">{banner.text}</div>
+  {/if}
   <header class="topbar">
     <span class="brand"><span class="logo" aria-hidden="true">◧</span>{i18n.t('app.title')}</span>
     {#if info}
@@ -216,6 +229,7 @@
 
 <style>
   .shell {
+    --banner-h: 0rem;
     min-height: 100vh;
     display: grid;
     grid-template-rows: 3rem 1fr;
@@ -227,9 +241,34 @@
   .shell.authed.collapsed {
     grid-template-columns: 3.4rem minmax(0, 1fr);
   }
-  .topbar {
+  .shell.has-banner {
+    --banner-h: 1.75rem;
+    grid-template-rows: var(--banner-h) 3rem 1fr;
+  }
+  .banner {
     position: sticky;
     top: 0;
+    z-index: 21;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 1rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .banner-red { background: #c62828; color: #fff; }
+  .banner-orange { background: #ef6c00; color: #fff; }
+  .banner-yellow { background: #fbc02d; color: #1a1a1a; }
+  .banner-green { background: #2e7d32; color: #fff; }
+  .banner-blue { background: #1565c0; color: #fff; }
+  .banner-gray { background: #546e7a; color: #fff; }
+  .topbar {
+    position: sticky;
+    top: var(--banner-h);
     z-index: 20;
     grid-column: 1 / -1;
     display: flex;
@@ -267,9 +306,9 @@
   }
   .side {
     position: sticky;
-    top: 3rem; /* below the sticky top bar */
+    top: calc(3rem + var(--banner-h)); /* below the sticky top bar */
     align-self: start;
-    height: calc(100vh - 3rem);
+    height: calc(100vh - 3rem - var(--banner-h));
     overflow-y: auto;
     display: flex;
     flex-direction: column;
