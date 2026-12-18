@@ -42,6 +42,31 @@ public sealed class AgentWorker(
             {
                 break;
             }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized && state is not null)
+            {
+                // The server no longer accepts the stored credentials, typically because the device was deleted in ODM.
+                // A registration token in the configuration (install command run again with -Token / --token) means:
+                // register again. Without one the agent keeps trying and says what to do.
+                if (!string.IsNullOrWhiteSpace(options.Value.RegistrationToken))
+                {
+                    logger.LogWarning(
+                        "The server rejects the credentials of this agent (device deleted in ODM?). " +
+                        "Registering again with the configured registration token.");
+                    certificates.Forget();
+                    store.DeleteRegistration();
+                    state = null;
+                    failures = 0;
+                    delay = TimeSpan.Zero;
+                    continue;
+                }
+
+                failures++;
+                delay = Backoff(failures);
+                logger.LogError(
+                    "The server rejects the credentials of this agent (401), e.g. because the device was deleted in ODM. " +
+                    "To register it again, create a registration token and run the install command with it. " +
+                    "Next attempt in {Delay:N0} s.", delay.TotalSeconds);
+            }
             catch (Exception ex)
             {
                 failures++;

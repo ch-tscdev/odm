@@ -72,8 +72,11 @@ Direct downloads with checksums: `GET /api/agent/packages`, `GET /api/agent/down
 
 *Delete device* on the device page (operators) removes the device with everything ODM stores about it: inventory, installation
 state, OS update runs and history, alert records and assignments made directly to it. Its agent loses access at once; group
-assignments are unaffected. The audit log keeps the deletion. If the machine keeps running, its agent gets 401 and can only
-register again with a new token (as a new device).
+assignments are unaffected. The audit log keeps the deletion. If the machine keeps running, its agent gets 401. To register it
+again, create a registration token and run the install command with it (`-Token` / `--token`): when the server rejects the
+stored credentials and a token is configured, the agent (0.11.1 or later) discards its old registration and certificate and
+registers as a new device. Deleting `%ProgramData%\OpenDeviceManager` or `/var/lib/odm-agent` is not necessary. Without a
+token the agent logs what to do and keeps trying.
 
 Automation deletes devices with an API key that has the permission **Delete devices**, e.g. when a VM is removed:
 

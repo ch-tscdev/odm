@@ -59,6 +59,22 @@ public sealed class AgentStateStore
     }
 
     /// <summary>
+    /// Forgets the registration (agent ID and secret) and the client certificate, e.g. when the server no longer knows
+    /// the agent because its device was deleted. The next start of the main loop registers again.
+    /// </summary>
+    public void DeleteRegistration()
+    {
+        foreach (var name in new[] { "agent-state.json", "agent.key", "agent.crt" })
+        {
+            var path = Path.Combine(_directory, name);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>
     /// Creates a working directory for a job. It lies below the protected state directory,
     /// not in the world-writable temp folder: otherwise local users could swap package files
     /// that are then executed with SYSTEM rights.
