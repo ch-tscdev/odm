@@ -32,3 +32,35 @@ public class AgentRegistrationStateTests
         }
     }
 }
+
+public class UnknownAgentResponseTests
+{
+    private static HttpResponseMessage Response(System.Net.HttpStatusCode status, string? marker)
+    {
+        var response = new HttpResponseMessage(status);
+        if (marker is not null)
+        {
+            response.Headers.Add(ServerClient.UnknownAgentHeader, marker);
+        }
+
+        return response;
+    }
+
+    [Fact]
+    public void Only_a_marked_401_means_the_agent_is_gone()
+    {
+        Assert.True(ServerClient.IsUnknownAgent(Response(System.Net.HttpStatusCode.Unauthorized, "unknown")));
+
+        // A 401 from a reverse proxy, for a wrong secret or a missing certificate carries no marker.
+        Assert.False(ServerClient.IsUnknownAgent(Response(System.Net.HttpStatusCode.Unauthorized, null)));
+        Assert.False(ServerClient.IsUnknownAgent(Response(System.Net.HttpStatusCode.Unauthorized, "something")));
+        Assert.False(ServerClient.IsUnknownAgent(Response(System.Net.HttpStatusCode.Forbidden, "unknown")));
+    }
+
+    [Fact]
+    public void Agent_and_server_use_the_same_header()
+    {
+        Assert.Equal(Odm.Modules.Agents.Infrastructure.AgentAuthenticationHandler.StatusHeader, ServerClient.UnknownAgentHeader);
+        Assert.Equal(Odm.Modules.Agents.Infrastructure.AgentAuthenticationHandler.StatusUnknown, "unknown");
+    }
+}

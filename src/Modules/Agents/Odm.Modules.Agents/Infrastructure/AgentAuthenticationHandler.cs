@@ -28,6 +28,17 @@ public sealed class AgentAuthenticationHandler(
     public const string MtlsClaim = "mtls";
     public const string CertExpiryClaim = "cert_expiry";
     public const string MtlsOff = "off";
+
+    /// <summary>
+    /// Response header of a 401 for an agent ID the server no longer knows (device deleted, credentials revoked).
+    /// Only then may an agent with a registration token register again; a 401 for any other reason (wrong secret,
+    /// missing certificate, a reverse proxy) does not carry it.
+    /// </summary>
+    public const string StatusHeader = "X-Odm-Agent-Status";
+
+    public const string StatusUnknown = "unknown";
+
+    private const string UnknownItem = "odm.agent.unknown";
     public const string MtlsUnenrolled = "unenrolled";
     public const string MtlsVerified = "verified";
 
@@ -45,6 +56,16 @@ public sealed class AgentAuthenticationHandler(
         Logger.LogWarning("Agent request rejected (agent {AgentId}, {Path}): {Reason}.",
             agentId?.ToString() ?? "-", LogSanitizer.Clean(Request.Path.Value), reason);
         return AuthenticateResult.Fail(failure);
+    }
+
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        if (Context.Items.ContainsKey(UnknownItem))
+        {
+            Response.Headers[StatusHeader] = StatusUnknown;
+        }
+
+        return base.HandleChallengeAsync(properties);
     }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -72,9 +93,15 @@ public sealed class AgentAuthenticationHandler(
         var credential = await db.Credentials.AsNoTracking()
             .SingleOrDefaultAsync(c => c.Id == agentId && c.RevokedAt == null, Context.RequestAborted);
 
-        if (credential is null || !CryptographicOperations.FixedTimeEquals(Secrets.Hash(secret), credential.SecretHash))
+        if (credential is null)
         {
-            return Reject(agentId, "Invalid agent credentials.", "unknown or revoked agent, or wrong secret");
+            Context.Items[UnknownItem] = true;
+            return Reject(agentId, "Invalid agent credentials.", "unknown or revoked agent");
+        }
+
+        if (!CryptographicOperations.FixedTimeEquals(Secrets.Hash(secret), credential.SecretHash))
+        {
+            return Reject(agentId, "Invalid agent credentials.", "wrong secret");
         }
 
         var claims = new List<Claim>
