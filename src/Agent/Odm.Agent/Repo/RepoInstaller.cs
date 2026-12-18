@@ -27,6 +27,11 @@ public static class RepoInstaller
         ["LC_ALL"] = "C"
     };
 
+    private static readonly IReadOnlyDictionary<string, string> RpmEnvironment = new Dictionary<string, string>
+    {
+        ["LC_ALL"] = "C"
+    };
+
     // Winget: 0x8A150014 = no installed package found (already removed).
     private static readonly HashSet<int> WingetRemoveOk = [0, unchecked((int)0x8A150014), 1641, 3010];
 
@@ -34,10 +39,17 @@ public static class RepoInstaller
     /// Environment of an APT run: the package's own variables, then the fixed ones on top (they keep the run
     /// unattended and the output parseable, so the package cannot override them).
     /// </summary>
-    public static IReadOnlyDictionary<string, string> AptEnvironmentWith(IReadOnlyDictionary<string, string>? own)
+    public static IReadOnlyDictionary<string, string> AptEnvironmentWith(IReadOnlyDictionary<string, string>? own) =>
+        Merge(own, AptEnvironment);
+
+    /// <summary>Environment of a dnf/yum run: the package's own variables, LC_ALL=C on top (readable output).</summary>
+    public static IReadOnlyDictionary<string, string> RpmEnvironmentWith(IReadOnlyDictionary<string, string>? own) =>
+        Merge(own, RpmEnvironment);
+
+    private static Dictionary<string, string> Merge(IReadOnlyDictionary<string, string>? own, IReadOnlyDictionary<string, string> fixedValues)
     {
         var merged = new Dictionary<string, string>(own ?? new Dictionary<string, string>(), StringComparer.Ordinal);
-        foreach (var (key, value) in AptEnvironment)
+        foreach (var (key, value) in fixedValues)
         {
             merged[key] = value;
         }
@@ -51,7 +63,7 @@ public static class RepoInstaller
     {
         try
         {
-            var env = AptEnvironmentWith(environment);
+            var env = p.Manager == "Rpm" ? RpmEnvironmentWith(environment) : AptEnvironmentWith(environment);
             if (p.Uninstall)
             {
                 return await UninstallAsync(p, env, timeout, ct);
@@ -91,13 +103,13 @@ public static class RepoInstaller
         "dependency of the Winget packages; updating App Installer can help as well.";
 
     private static Task<RepoResult> InstallOrUpdateAsync(
-        InstallRepoPayload p, IReadOnlyList<string> extra, IReadOnlyDictionary<string, string> aptEnv, TimeSpan timeout,
+        InstallRepoPayload p, IReadOnlyList<string> extra, IReadOnlyDictionary<string, string> env, TimeSpan timeout,
         CancellationToken ct) => p.Manager switch
     {
         "Winget" => WingetAsync(p, extra, timeout, ct),
         "Chocolatey" => ChocolateyAsync(p, extra, timeout, ct),
-        "Apt" => AptAsync(p, extra, aptEnv, timeout, ct),
-        "Rpm" => RpmAsync(p, extra, timeout, ct),
+        "Apt" => AptAsync(p, extra, env, timeout, ct),
+        "Rpm" => RpmAsync(p, extra, env, timeout, ct),
         "Flatpak" => FlatpakAsync(p, extra, timeout, ct),
         "Snap" => SnapAsync(p, extra, timeout, ct),
         _ => Task.FromResult(Fail($"Unknown package manager '{p.Manager}'."))
@@ -195,7 +207,7 @@ public static class RepoInstaller
     public static List<string> SnapUninstallArguments(InstallRepoPayload p) => ["remove", p.Identifier];
 
     private static async Task<RepoResult> UninstallAsync(
-        InstallRepoPayload p, IReadOnlyDictionary<string, string> aptEnv, TimeSpan timeout, CancellationToken ct)
+        InstallRepoPayload p, IReadOnlyDictionary<string, string> env, TimeSpan timeout, CancellationToken ct)
     {
         switch (p.Manager)
         {
@@ -221,8 +233,8 @@ public static class RepoInstaller
                     return Fail("apt-get is not available on this device (not a DEB based distribution).");
                 }
 
-                await VersionLock.ReleaseAptAsync(p.Identifier, aptEnv, ct); // a held package cannot be removed
-                return Summarize(await ProcessRunner.RunAsync(apt, AptUninstallArguments(p), timeout, ct, aptEnv), [0]);
+                await VersionLock.ReleaseAptAsync(p.Identifier, env, ct); // a held package cannot be removed
+                return Summarize(await ProcessRunner.RunAsync(apt, AptUninstallArguments(p), timeout, ct, env), [0]);
             }
             case "Rpm":
             {
@@ -233,7 +245,7 @@ public static class RepoInstaller
                 }
 
                 await VersionLock.ReleaseRpmAsync(manager, p.Identifier, ct);
-                return Summarize(await ProcessRunner.RunAsync(manager, RpmUninstallArguments(p), timeout, ct), [0]);
+                return Summarize(await ProcessRunner.RunAsync(manager, RpmUninstallArguments(p), timeout, ct, env), [0]);
             }
             case "Flatpak":
             {
@@ -330,7 +342,8 @@ public static class RepoInstaller
             : Fail($"{install.Output}\n{holdError}");
     }
 
-    private static async Task<RepoResult> RpmAsync(InstallRepoPayload p, IReadOnlyList<string> extra, TimeSpan timeout, CancellationToken ct)
+    private static async Task<RepoResult> RpmAsync(
+        InstallRepoPayload p, IReadOnlyList<string> extra, IReadOnlyDictionary<string, string> env, TimeSpan timeout, CancellationToken ct)
     {
         var manager = ToolLocator.Linux("dnf") ?? ToolLocator.Linux("yum");
         var rpm = ToolLocator.Linux("rpm");
@@ -342,7 +355,7 @@ public static class RepoInstaller
         var installed = (await ProcessRunner.RunAsync(rpm, ["-q", p.Identifier], TimeSpan.FromMinutes(2), ct)).ExitCode == 0;
         var name = Path.GetFileName(manager);
         await VersionLock.ReleaseRpmAsync(manager, p.Identifier, ct);
-        var install = Summarize(await ProcessRunner.RunAsync(manager, RpmArguments(name, installed, p, extra), timeout, ct), [0]);
+        var install = Summarize(await ProcessRunner.RunAsync(manager, RpmArguments(name, installed, p, extra), timeout, ct, env), [0]);
         if (!install.Success || p.Version is null)
         {
             return install;

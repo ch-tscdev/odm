@@ -37,7 +37,7 @@ public sealed class InstallRepoJobHandler(ILogger<InstallRepoJobHandler> logger)
         ResolvedArguments arguments;
         try
         {
-            // Additional arguments apply to installation, not to uninstallation; environment variables (APT) to both.
+            // Additional arguments apply to installation, not to uninstallation; environment variables (APT, RPM) to both.
             arguments = await ResolvedArguments.ResolveAsync(
                 payload.Uninstall ? null : payload.Arguments, payload.Environment, job, context, ct);
         }
