@@ -127,6 +127,9 @@ services:
       OsUpdates__RunRetentionDays: ${ODM_RETENTION_OS_UPDATES_DAYS:-365}
       Audit__RetentionDays: ${ODM_RETENTION_AUDIT_DAYS:-365}
       Notifications__RetentionDays: ${ODM_RETENTION_NOTIFICATIONS_DAYS:-180}
+      # Environment banner at the top of the UI
+      Ui__Banner__Text: ${ODM_BANNER_TEXT:-}
+      Ui__Banner__Color: ${ODM_BANNER_COLOR:-orange}
       # Logging: Trace | Debug | Information | Warning | Error
       Logging__LogLevel__Default: ${ODM_LOG_LEVEL:-Information}
       Logging__LogLevel__Odm: ${ODM_LOG_LEVEL_ODM:-Information}

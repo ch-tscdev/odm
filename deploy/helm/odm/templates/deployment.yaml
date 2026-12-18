@@ -74,6 +74,10 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ include "odm.secretName" . }}, key: adminPassword } }
             - name: Software__MaxPackageMegabytes
               value: {{ .Values.software.maxPackageMegabytes | quote }}
+            - name: Ui__Banner__Text
+              value: {{ .Values.banner.text | quote }}
+            - name: Ui__Banner__Color
+              value: {{ .Values.banner.color | quote }}
             - name: Agents__HeartbeatSeconds
               value: {{ .Values.agents.heartbeatSeconds | quote }}
             - name: Agents__PublicBaseUrl
