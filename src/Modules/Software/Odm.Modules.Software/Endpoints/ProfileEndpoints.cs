@@ -83,6 +83,22 @@ internal static class ProfileEndpoints
                     return Invalid("description", "Description is too long.");
                 }
 
+                var newName = request.Name?.Trim();
+                if (newName is not null && newName != profile.Name)
+                {
+                    if (newName.Length is 0 or > 128)
+                    {
+                        return Invalid("name", "Name is required (at most 128 characters).");
+                    }
+
+                    if (await db.Profiles.AnyAsync(p => p.Id != id && p.Name == newName, ct))
+                    {
+                        return Results.Conflict();
+                    }
+
+                    profile.Rename(newName);
+                }
+
                 var built = await BuildItemsAsync(db, id, request.Items, ct);
                 if (built.Error is not null)
                 {

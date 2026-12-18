@@ -803,10 +803,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, description, items }),
     }),
-  updateProfile: (id: string, description: string | null, items: ProfileItemInput[]) =>
+  updateProfile: (id: string, description: string | null, items: ProfileItemInput[], name?: string) =>
     request<ProfileDetailDto>(`/software/profiles/${id}`, {
       method: 'PUT',
-      body: JSON.stringify({ description, items }),
+      body: JSON.stringify({ description, items, name }),
     }),
   deleteProfile: (id: string) => request<void>(`/software/profiles/${id}`, { method: 'DELETE' }),
   profileAssignments: (profileId: string) =>

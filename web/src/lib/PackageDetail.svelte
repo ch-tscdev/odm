@@ -31,6 +31,7 @@
 
   let messageDialog: MessageDialog
   let pkgName = $state('')
+  let pkgDescription = $state('')
   let intent = $state<AssignmentIntent>('Install')
   let pkg = $state<PackageDetailDto | null>(null)
   let assignments = $state<AssignmentDto[]>([])
@@ -73,6 +74,7 @@
       pkg = await api.package(id)
       spec = specFromDto(pkg.spec)
       pkgName = pkg.name
+      pkgDescription = pkg.description ?? ''
       dependsOn = pkg.dependsOn.map((d) => d.id)
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) notFound = true
@@ -218,7 +220,7 @@
     configMessage = null
     configError = null
     try {
-      await api.updatePackage(id, pkg.description, specToDto(spec), pkgName.trim(), dependsOn)
+      await api.updatePackage(id, pkgDescription.trim() || null, specToDto(spec), pkgName.trim(), dependsOn)
       configMessage = i18n.t('sw.configSaved')
       await Promise.all([loadPackage(), loadInstallations()])
     } catch (e) {
@@ -395,6 +397,10 @@
         <label>
           <span>{i18n.t('sw.name.label')}</span>
           <input bind:value={pkgName} required maxlength="128" />
+        </label>
+        <label>
+          <span>{i18n.t('sw.description')}</span>
+          <input bind:value={pkgDescription} maxlength="1024" />
         </label>
         {#key pkg.id}
           <PackageSpecForm kind={pkg.kind} bind:spec {secretNames} platformLocked />
