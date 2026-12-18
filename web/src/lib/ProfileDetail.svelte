@@ -32,6 +32,7 @@
   let loading = $state(true)
   let notFound = $state(false)
   let name = $state('')
+  let editName = $state('')
   let description = $state('')
   let rows = $state<Row[]>([])
   let packages = $state<PackageDto[]>([])
@@ -66,6 +67,7 @@
     try {
       const profile = await api.profile(id)
       name = profile.name
+      editName = profile.name
       description = profile.description ?? ''
       rows = profile.items.map((i) => ({
         packageId: i.packageId,
@@ -156,10 +158,15 @@
           versionPolicy: r.versionPolicy,
           pinnedVersionId: r.versionPolicy === 'Pinned' ? r.pinnedVersionId : null,
         })),
+        editName.trim(),
       )
+      name = editName.trim()
       message = i18n.t('prof.saved')
     } catch (e) {
-      errorText = (e instanceof ApiError && e.detail) || i18n.t('common.saveFailed')
+      errorText =
+        e instanceof ApiError && e.status === 409
+          ? i18n.t('prof.nameTaken')
+          : (e instanceof ApiError && e.detail) || i18n.t('common.saveFailed')
     }
   }
 
@@ -234,6 +241,10 @@
     </div>
 
     <form class="card form" onsubmit={save}>
+      <label>
+        <span>{i18n.t('prof.name')}</span>
+        <input bind:value={editName} required maxlength="128" disabled={!auth.canEdit} />
+      </label>
       <label>
         <span>{i18n.t('prof.description')}</span>
         <input bind:value={description} maxlength="1024" disabled={!auth.canEdit} />

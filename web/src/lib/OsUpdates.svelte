@@ -30,8 +30,10 @@
   let errorKey = $state<MessageKey | null>(null)
   let timer: ReturnType<typeof setInterval> | undefined
 
-  // Policy form
+  // Policy form (also for editing)
+  let editingPolicyId = $state<string | null>(null)
   let policyName = $state('')
+  let policyDescription = $state('')
   let policyMode = $state<UpdateMode>('SecurityOnly')
   let policyReboot = $state<RebootBehavior>('Never')
 
@@ -84,12 +86,30 @@
     return e instanceof ApiError && e.status === 409 ? conflictKey : 'common.saveFailed'
   }
 
-  async function createPolicy(event: SubmitEvent) {
+  function resetPolicyForm() {
+    editingPolicyId = null
+    policyName = ''
+    policyDescription = ''
+    policyMode = 'SecurityOnly'
+    policyReboot = 'Never'
+  }
+
+  function editPolicy(p: UpdatePolicyDto) {
+    editingPolicyId = p.id
+    policyName = p.name
+    policyDescription = p.description ?? ''
+    policyMode = p.mode
+    policyReboot = p.reboot
+  }
+
+  async function savePolicy(event: SubmitEvent) {
     event.preventDefault()
     errorKey = null
+    const input = { name: policyName.trim(), description: policyDescription.trim() || null, mode: policyMode, reboot: policyReboot }
     try {
-      await api.createOsPolicy({ name: policyName.trim(), description: null, mode: policyMode, reboot: policyReboot })
-      policyName = ''
+      if (editingPolicyId) await api.updateOsPolicy(editingPolicyId, input)
+      else await api.createOsPolicy(input)
+      resetPolicyForm()
       await load()
     } catch (e) {
       errorKey = conflictOr(e, 'os.nameTaken')
@@ -107,6 +127,7 @@
   async function removePolicy(policy: UpdatePolicyDto) {
     if (!confirm(i18n.t('os.confirmDelete', { name: policy.name }))) return
     await api.deleteOsPolicy(policy.id)
+    if (editingPolicyId === policy.id) resetPolicyForm()
     await load()
   }
 
@@ -202,6 +223,7 @@
 
   const policyColumns = $derived<Column<UpdatePolicyDto>[]>([
     { key: 'name', label: i18n.t('os.name'), value: (p) => p.name, strong: true },
+    { key: 'description', label: i18n.t('os.description'), value: (p) => p.description ?? '' },
     { key: 'mode', label: i18n.t('os.mode'), value: (p) => i18n.t(`os.mode.${p.mode}` as MessageKey), cell: policyMode_, filter: 'select' },
     { key: 'reboot', label: i18n.t('os.reboot'), value: (p) => i18n.t(`os.reboot.${p.reboot}` as MessageKey), cell: policyReboot_, filter: 'select' },
     { key: 'targets', label: i18n.t('os.targets'), value: (p) => (assignments[p.id] ?? []).map((a) => a.targetName ?? a.target).join(' '), cell: policyTargets },
@@ -244,6 +266,7 @@
 
 {#snippet policyActions(p: UpdatePolicyDto)}
   {#if auth.canEdit}
+    <button class="ghost" onclick={() => editPolicy(p)}>{i18n.t('common.edit')}</button>
     <button class="ghost" onclick={() => removePolicy(p)}>{i18n.t('common.delete')}</button>
   {/if}
 {/snippet}
@@ -277,11 +300,15 @@
     <h2>{i18n.t('os.policies')}</h2>
 
     {#if auth.canEdit}
-      <form class="card form" onsubmit={createPolicy}>
+      <form class="card form" onsubmit={savePolicy}>
         <div class="row">
           <label class="grow">
             <span>{i18n.t('os.name')}</span>
             <input bind:value={policyName} required maxlength="128" />
+          </label>
+          <label class="grow">
+            <span>{i18n.t('os.description')}</span>
+            <input bind:value={policyDescription} maxlength="1024" />
           </label>
           <label>
             <span>{i18n.t('os.mode')}</span>
@@ -297,7 +324,12 @@
               <option value="IfRequired">{i18n.t('os.reboot.IfRequired')}</option>
             </select>
           </label>
-          <button class="primary" type="submit">{i18n.t('os.newPolicy')}</button>
+          <button class="primary" type="submit">
+            {editingPolicyId ? i18n.t('os.savePolicy') : i18n.t('os.newPolicy')}
+          </button>
+          {#if editingPolicyId}
+            <button type="button" onclick={resetPolicyForm}>{i18n.t('common.cancel')}</button>
+          {/if}
         </div>
         <p class="muted small">{i18n.t('os.policyPerTarget')}</p>
       </form>

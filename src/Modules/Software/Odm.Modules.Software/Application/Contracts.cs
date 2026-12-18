@@ -52,7 +52,8 @@ public sealed record ProfileItemRequest(Guid PackageId, string? VersionPolicy, G
 
 public sealed record CreateProfileRequest(string? Name, string? Description, IReadOnlyList<ProfileItemRequest>? Items);
 
-public sealed record UpdateProfileRequest(string? Description, IReadOnlyList<ProfileItemRequest>? Items);
+/// <summary>Name: null = unchanged.</summary>
+public sealed record UpdateProfileRequest(string? Description, IReadOnlyList<ProfileItemRequest>? Items, string? Name = null);
 
 public sealed record ProfileItemDto(
     Guid PackageId, string PackageName, string PackageKind, int Position, string VersionPolicy, Guid? PinnedVersionId);

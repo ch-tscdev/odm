@@ -18,6 +18,8 @@ public sealed class SoftwareProfile : Entity
         CreatedAt = DateTimeOffset.UtcNow
     };
 
+    public void Rename(string name) => Name = name.Trim();
+
     public void Update(string? description) =>
         Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
 }
