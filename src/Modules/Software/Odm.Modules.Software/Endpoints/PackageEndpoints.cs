@@ -16,7 +16,7 @@ namespace Odm.Modules.Software.Endpoints;
 internal static partial class PackageEndpoints
 {
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._+\-]{0,63}$")]
-    private static partial Regex VersionPattern();
+    internal static partial Regex VersionPattern();
 
     /// <summary>Validates the requested direct dependencies of a package (null = none).</summary>
     private static async Task<(List<Guid> Ids, string? Error)> CheckDependenciesAsync(
@@ -439,9 +439,9 @@ internal static partial class PackageEndpoints
     internal static async Task<HashSet<string>> KnownSecretsAsync(SoftwareDbContext db, CancellationToken ct) =>
         (await db.Secrets.AsNoTracking().Select(s => s.Name).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
 
-    private static string RevisionLabel(PackageSpec spec, int number) => $"{spec.Version ?? "latest"} (r{number})";
+    internal static string RevisionLabel(PackageSpec spec, int number) => $"{spec.Version ?? "latest"} (r{number})";
 
-    private static PackageSpecDto ToDto(PackageSpec s) =>
+    internal static PackageSpecDto ToDto(PackageSpec s) =>
         new(s.Identifier, s.Version, s.Scope, s.Source, s.Remote, s.Channel, s.Classic, s.Arguments, s.Platform, s.Environment,
             s.InstallScript, s.UninstallScript, s.DetectScript);
 

@@ -9,6 +9,7 @@ using Odm.Modules.OsUpdates.Infrastructure;
 using Odm.SharedKernel;
 using Odm.SharedKernel.Contracts;
 using Odm.SharedKernel.Persistence;
+using Odm.SharedKernel.Transfer;
 
 namespace Odm.Modules.OsUpdates;
 
@@ -26,6 +27,7 @@ public sealed class OsUpdatesModule : IModule
         services.AddScoped<IJobResultListener, UpdateRunListener>();
         services.AddScoped<IOsUpdateHistory, OsUpdateHistoryStore>();
         services.AddScoped<IDeviceRemovalHandler, OsUpdatesDeviceRemoval>();
+        services.AddScoped<ITransferSection, OsUpdatesTransfer>();
         services.AddHostedService<UpdateScheduler>();
         services.AddHostedService<UpdateRunRetentionService>();
     }

@@ -78,7 +78,7 @@ internal static class WindowEndpoints
         return new WindowDto(w.Id, w.Name, days, w.StartMinutes, w.DurationMinutes, w.TimeZoneId);
     }
 
-    private static bool TryParse(WindowRequest request, out string name, out WeekDays days, out Dictionary<string, string[]>? errors)
+    internal static bool TryParse(WindowRequest request, out string name, out WeekDays days, out Dictionary<string, string[]>? errors)
     {
         errors = new Dictionary<string, string[]>();
         name = request.Name?.Trim() ?? "";

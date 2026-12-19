@@ -12,6 +12,7 @@ using Odm.Modules.Software.Infrastructure;
 using Odm.SharedKernel;
 using Odm.SharedKernel.Contracts;
 using Odm.SharedKernel.Persistence;
+using Odm.SharedKernel.Transfer;
 
 namespace Odm.Modules.Software;
 
@@ -55,6 +56,7 @@ public sealed class SoftwareModule : IModule
         services.AddScoped<IDeviceRemovalHandler, SoftwareDeviceRemoval>();
         services.AddScoped<IAlertSource, InstallationAlertSource>();
         services.AddScoped<IJobResultListener, DeploymentJobListener>();
+        services.AddScoped<ITransferSection, SoftwareTransfer>();
         services.AddHostedService<DeploymentReconciler>();
     }
 

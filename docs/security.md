@@ -65,5 +65,6 @@ internet access (or with an egress allow list) and look at the connections it tr
   is a new revision and is recorded in the audit log.
 - Agent updates and PSADT / repository packages are not signed (see above). Planned: sign agent packages with a key that is
   not on the server and let the agent verify the signature.
+- Export bundles ([transfer.md](transfer.md)) are not signed either; importing is admin-only and always shows a preview.
 - GitHub Actions are referenced by version tag, not by commit SHA; Dependabot keeps the versions current.
 - No external penetration test.

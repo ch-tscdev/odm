@@ -206,6 +206,8 @@ api.MapGet("/system/banner", () => bannerText.Length == 0
         : Results.Ok(new { Text = (string?)bannerText, Color = bannerColor }))
     .AllowAnonymous();
 
+TransferEndpoints.Map(api);
+
 api.MapFallback(() => Results.NotFound());
 
 // SPA-Fallback (Production: Frontend liegt in wwwroot)
