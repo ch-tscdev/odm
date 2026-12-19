@@ -881,6 +881,75 @@ export const api = {
 }
 
 /** Downloads a report as CSV (the Authorization header rules out a plain link). */
+export interface TransferRef {
+  kind: string
+  name: string
+}
+
+export interface TransferEntryDto extends TransferRef {
+  description: string | null
+  requires: TransferRef[]
+}
+
+export type TransferState = 'New' | 'Changed' | 'Unchanged' | 'Blocked'
+
+export interface TransferNote {
+  code: string
+  detail: string | null
+}
+
+export interface TransferPreviewEntryDto extends TransferRef {
+  state: TransferState
+  requires: TransferRef[]
+  changes: TransferNote[]
+  problems: TransferNote[]
+}
+
+export interface TransferPreviewDto {
+  odmVersion: string | null
+  exportedAt: string | null
+  entries: TransferPreviewEntryDto[]
+}
+
+export interface TransferResultDto extends TransferRef {
+  outcome: 'created' | 'updated' | 'unchanged' | 'skipped' | 'failed'
+  message: string | null
+}
+
+export const transferApi = {
+  catalog: () => request<TransferEntryDto[]>('/transfer/catalog'),
+  preview: (file: File) => {
+    const form = new FormData()
+    form.set('file', file)
+    return request<TransferPreviewDto>('/transfer/preview', { method: 'POST', body: form })
+  },
+  import: (file: File, selection: TransferRef[]) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('selection', JSON.stringify(selection))
+    return request<{ results: TransferResultDto[] }>('/transfer/import', { method: 'POST', body: form })
+  },
+  /** Downloads the bundle with the selected objects (file name from the server). */
+  async export(items: TransferRef[]): Promise<void> {
+    const token = tokenProvider()
+    const response = await fetch('/api/transfer/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ items }),
+    })
+    if (response.status === 401 && token) unauthorizedHandler()
+    if (!response.ok) throw new ApiError(response.status, firstProblemMessage(await response.text()))
+    const disposition = response.headers.get('Content-Disposition') ?? ''
+    const fileName = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? 'odm-export.zip'
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.click()
+    URL.revokeObjectURL(url)
+  },
+}
+
 export async function downloadCsv(path: string, params: Record<string, string | null | undefined>, fileName: string): Promise<void> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) if (value) query.set(key, value)

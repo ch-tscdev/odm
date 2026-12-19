@@ -13,7 +13,7 @@ namespace Odm.Modules.Software.Endpoints;
 /// <summary>Software profiles (ordered package lists) and their assignments.</summary>
 internal static class ProfileEndpoints
 {
-    private const int MaxItems = 50;
+    internal const int MaxItems = 50;
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {

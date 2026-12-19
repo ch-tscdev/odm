@@ -31,6 +31,11 @@ internal sealed class DeviceDirectory(DevicesDbContext db) : IDeviceDirectory
         return await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
     }
 
+    public async Task<IReadOnlyDictionary<string, Guid>> GetGroupIdsByNameAsync(CancellationToken ct) =>
+        (await db.Groups.AsNoTracking().Select(g => new { g.Id, g.Name }).ToListAsync(ct))
+        .GroupBy(g => g.Name.ToLowerInvariant())
+        .ToDictionary(g => g.Key, g => g.First().Id);
+
     public async Task<IReadOnlyList<DeviceRef>> ResolveGroupAsync(Guid groupId, CancellationToken ct)
     {
         var groups = await db.Groups.AsNoTracking().ToListAsync(ct);

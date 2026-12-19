@@ -6,6 +6,7 @@
   import Inventory from './lib/Inventory.svelte'
   import Notifications from './lib/Notifications.svelte'
   import Audit from './lib/Audit.svelte'
+  import Transfer from './lib/Transfer.svelte'
   import PasswordDialog from './lib/PasswordDialog.svelte'
   import Users from './lib/Users.svelte'
   import Enrollment from './lib/Enrollment.svelte'
@@ -83,7 +84,9 @@
                 ? 'audit'
                 : router.path.startsWith('/notifications')
                   ? 'notifications'
-                  : 'devices',
+                  : router.path.startsWith('/transfer')
+                    ? 'transfer'
+                    : 'devices',
   )
 </script>
 
@@ -146,6 +149,10 @@
         <a href="#/enrollment" title={collapsed ? i18n.t('nav.enrollment') : undefined} class:active={section === 'enrollment'}>
           <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M16 7l3 3M14 9l2 2" /></svg>
           <span class="label">{i18n.t('nav.enrollment')}</span>
+        </a>
+        <a href="#/transfer" title={collapsed ? i18n.t('nav.transfer') : undefined} class:active={section === 'transfer'}>
+          <svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" /></svg>
+          <span class="label">{i18n.t('nav.transfer')}</span>
         </a>
       {/if}
       {#if auth.isAdmin}
@@ -213,6 +220,8 @@
         <Users />
       {:else if section === 'audit' && auth.isAdmin}
         <Audit />
+      {:else if section === 'transfer' && auth.canEdit}
+        <Transfer />
       {:else if deviceId}
         {#key deviceId}
           <DeviceDetail id={deviceId} />

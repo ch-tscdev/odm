@@ -16,6 +16,9 @@ public interface IDeviceDirectory
 
     Task<IReadOnlyDictionary<Guid, string>> GetGroupNamesAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken ct);
 
+    /// <summary>All groups by lower-case name (export/import matches groups by name).</summary>
+    Task<IReadOnlyDictionary<string, Guid>> GetGroupIdsByNameAsync(CancellationToken ct);
+
     /// <summary>Current members of a dynamic group (devices waiting for approval are never members).</summary>
     Task<IReadOnlyList<DeviceRef>> ResolveGroupAsync(Guid groupId, CancellationToken ct);
 }

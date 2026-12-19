@@ -11,6 +11,7 @@ using Odm.Modules.Devices.Endpoints;
 using Odm.Modules.Devices.Infrastructure;
 using Odm.SharedKernel;
 using Odm.SharedKernel.Contracts;
+using Odm.SharedKernel.Transfer;
 using Odm.SharedKernel.Persistence;
 
 namespace Odm.Modules.Devices;
@@ -26,6 +27,7 @@ public sealed class DevicesModule : IModule
         services.AddScoped<IDeviceInventory, DeviceInventoryStore>();
         services.AddScoped<DeviceRemoval>();
         services.AddScoped<IAlertSource, DeviceAlertSource>();
+        services.AddScoped<ITransferSection, GroupTransfer>();
         services.AddDbContext<DevicesDbContext>((sp, o) =>
             o.UseOdmDatabase(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value, DevicesDbContext.Schema));
     }

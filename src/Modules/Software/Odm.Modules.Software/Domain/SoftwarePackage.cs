@@ -157,8 +157,10 @@ public sealed class PackageVersion : Entity
 
     private PackageVersion() { }
 
+    /// <param name="uploadedAt">Original upload time when imported from another instance (keeps "newest" meaningful).</param>
     public static PackageVersion Create(
-        Guid id, Guid packageId, string version, string objectKey, long sizeBytes, string sha256, string? notes)
+        Guid id, Guid packageId, string version, string objectKey, long sizeBytes, string sha256, string? notes,
+        DateTimeOffset? uploadedAt = null)
     {
         var created = new PackageVersion
         {
@@ -168,7 +170,7 @@ public sealed class PackageVersion : Entity
             SizeBytes = sizeBytes,
             Sha256 = sha256.ToLowerInvariant(),
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
-            UploadedAt = DateTimeOffset.UtcNow
+            UploadedAt = uploadedAt ?? DateTimeOffset.UtcNow
         };
         created.SetId(id);
         return created;

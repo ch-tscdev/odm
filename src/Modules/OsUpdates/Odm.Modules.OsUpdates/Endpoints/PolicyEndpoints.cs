@@ -74,7 +74,7 @@ internal static class PolicyEndpoints
 
     private static PolicyDto ToDto(UpdatePolicy p) => new(p.Id, p.Name, p.Description, p.Mode.ToString(), p.Reboot.ToString());
 
-    private static bool TryParse(
+    internal static bool TryParse(
         PolicyRequest request, out string name, out UpdateMode mode, out RebootBehavior reboot, out Dictionary<string, string[]>? errors)
     {
         errors = new Dictionary<string, string[]>();
