@@ -131,7 +131,7 @@
   <button class="ghost" onclick={() => edit(u)}>{i18n.t('common.edit')}</button>
   <button class="ghost" onclick={() => resetPassword(u)}>{i18n.t('users.resetPassword')}</button>
   {#if !isSelf(u)}
-    <button class="ghost" onclick={() => remove(u)}>{i18n.t('common.delete')}</button>
+    <button class="ghost danger" onclick={() => remove(u)}>{i18n.t('common.delete')}</button>
   {/if}
 {/snippet}
 

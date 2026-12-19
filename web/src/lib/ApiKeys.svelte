@@ -108,7 +108,7 @@
 {/snippet}
 
 {#snippet rowActions(k: ApiKeyDto)}
-  <button class="ghost" onclick={() => remove(k)}>{i18n.t('common.delete')}</button>
+  <button class="ghost danger" onclick={() => remove(k)}>{i18n.t('common.delete')}</button>
 {/snippet}
 
 <section class="apikeys">

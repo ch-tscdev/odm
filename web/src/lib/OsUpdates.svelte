@@ -16,6 +16,7 @@
   import DataTable, { type Column } from './DataTable.svelte'
   import { i18n, type MessageKey } from './i18n.svelte'
   import TargetPicker from './TargetPicker.svelte'
+  import Tabs from './Tabs.svelte'
 
   const weekDays: WeekDay[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
   const durations = [30, 60, 120, 180, 240, 360, 480, 720, 1440]
@@ -86,7 +87,12 @@
     return e instanceof ApiError && e.status === 409 ? conflictKey : 'common.saveFailed'
   }
 
+  let tab = $state('policies')
+  let policyFormOpen = $state(false)
+  let windowFormOpen = $state(false)
+
   function resetPolicyForm() {
+    policyFormOpen = false
     editingPolicyId = null
     policyName = ''
     policyDescription = ''
@@ -95,6 +101,7 @@
   }
 
   function editPolicy(p: UpdatePolicyDto) {
+    policyFormOpen = true
     editingPolicyId = p.id
     policyName = p.name
     policyDescription = p.description ?? ''
@@ -141,6 +148,7 @@
   }
 
   function resetWindowForm() {
+    windowFormOpen = false
     editingWindowId = null
     windowName = ''
     windowDays = ['Saturday']
@@ -150,6 +158,7 @@
   }
 
   function editWindow(w: MaintenanceWindowDto) {
+    windowFormOpen = true
     editingWindowId = w.id
     windowName = w.name
     windowDays = [...w.days]
@@ -267,14 +276,14 @@
 {#snippet policyActions(p: UpdatePolicyDto)}
   {#if auth.canEdit}
     <button class="ghost" onclick={() => editPolicy(p)}>{i18n.t('common.edit')}</button>
-    <button class="ghost" onclick={() => removePolicy(p)}>{i18n.t('common.delete')}</button>
+    <button class="ghost danger" onclick={() => removePolicy(p)}>{i18n.t('common.delete')}</button>
   {/if}
 {/snippet}
 
 {#snippet windowActions(w: MaintenanceWindowDto)}
   {#if auth.canEdit}
     <button class="ghost" onclick={() => editWindow(w)}>{i18n.t('common.edit')}</button>
-    <button class="ghost" onclick={() => removeWindow(w)}>{i18n.t('common.delete')}</button>
+    <button class="ghost danger" onclick={() => removeWindow(w)}>{i18n.t('common.delete')}</button>
   {/if}
 {/snippet}
 
@@ -296,134 +305,145 @@
   {#if loading}
     <p class="muted">{i18n.t('devices.loading')}</p>
   {:else}
-    <!-- Policies -->
-    <h2>{i18n.t('os.policies')}</h2>
+    {#snippet tabActions()}
+      {#if auth.canEdit && tab === 'policies' && !policyFormOpen}
+        <button class="primary" onclick={() => (policyFormOpen = true)}>{i18n.t('os.newPolicy')}</button>
+      {:else if auth.canEdit && tab === 'windows' && !windowFormOpen}
+        <button class="primary" onclick={() => (windowFormOpen = true)}>{i18n.t('os.newWindow')}</button>
+      {/if}
+    {/snippet}
 
-    {#if auth.canEdit}
-      <form class="card form" onsubmit={savePolicy}>
-        <div class="row">
-          <label class="grow">
-            <span>{i18n.t('os.name')}</span>
-            <input bind:value={policyName} required maxlength="128" />
-          </label>
-          <label class="grow">
-            <span>{i18n.t('os.description')}</span>
-            <input bind:value={policyDescription} maxlength="1024" />
-          </label>
-          <label>
-            <span>{i18n.t('os.mode')}</span>
-            <select bind:value={policyMode}>
-              <option value="SecurityOnly">{i18n.t('os.mode.SecurityOnly')}</option>
-              <option value="All">{i18n.t('os.mode.All')}</option>
-            </select>
-          </label>
-          <label>
-            <span>{i18n.t('os.reboot')}</span>
-            <select bind:value={policyReboot}>
-              <option value="Never">{i18n.t('os.reboot.Never')}</option>
-              <option value="IfRequired">{i18n.t('os.reboot.IfRequired')}</option>
-            </select>
-          </label>
-          <button class="primary" type="submit">
-            {editingPolicyId ? i18n.t('os.savePolicy') : i18n.t('os.newPolicy')}
-          </button>
-          {#if editingPolicyId}
-            <button type="button" onclick={resetPolicyForm}>{i18n.t('common.cancel')}</button>
-          {/if}
-        </div>
-        <p class="muted small">{i18n.t('os.policyPerTarget')}</p>
-      </form>
-    {/if}
-
-    <div class="aligned">
-    <DataTable
-      rows={policies}
-      columns={policyColumns}
-      rowKey={(p) => p.id}
-      actions={policyActions}
-      emptyText={i18n.t('os.noPolicies')}
-      pageSize={25}
+    <Tabs
+      actions={tabActions}
+      bind:active={tab}
+      tabs={[
+        { id: 'policies', label: i18n.t('os.policies'), count: policies.length },
+        { id: 'windows', label: i18n.t('os.windows'), count: windows.length },
+        { id: 'runs', label: i18n.t('os.runs'), count: runs.length },
+        { id: 'history', label: i18n.t('os.history') },
+      ]}
     />
-    </div>
 
-    <!-- Maintenance windows -->
-    <h2>{i18n.t('os.windows')}</h2>
-
-    {#if auth.canEdit}
-      <form class="card form" onsubmit={saveWindow}>
-        <div class="row">
-          <label class="grow">
-            <span>{i18n.t('os.name')}</span>
-            <input bind:value={windowName} required maxlength="128" />
-          </label>
-          <label>
-            <span>{i18n.t('os.start')}</span>
-            <input type="time" bind:value={windowStart} required />
-          </label>
-          <label>
-            <span>{i18n.t('os.duration')}</span>
-            <select bind:value={windowDuration}>
-              {#each durations as d}
-                <option value={d}>
-                  {d % 60 === 0 ? i18n.t('os.hours', { count: d / 60 }) : i18n.t('os.minutes', { count: d })}
-                </option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            <span>{i18n.t('os.timeZone')}</span>
-            <select bind:value={windowZone}>
-              {#each zones as zone}
-                <option value={zone}>{zone}</option>
-              {/each}
-            </select>
-          </label>
-        </div>
-        <div class="row days">
-          <span class="muted small">{i18n.t('os.days')}:</span>
-          {#each weekDays as day}
-            <label class="check">
-              <input type="checkbox" checked={windowDays.includes(day)} onchange={() => toggleDay(day)} />
-              {i18n.t(`day.${day}` as MessageKey)}
+    {#if tab === 'policies'}
+      {#if auth.canEdit && policyFormOpen}
+        <form class="card form" onsubmit={savePolicy}>
+          <div class="row">
+            <label class="grow">
+              <span>{i18n.t('os.name')}</span>
+              <input bind:value={policyName} required maxlength="128" />
             </label>
-          {/each}
-        </div>
-        <div class="row">
-          <button class="primary" type="submit" disabled={windowDays.length === 0}>
-            {editingWindowId ? i18n.t('os.saveWindow') : i18n.t('os.newWindow')}
-          </button>
-          {#if editingWindowId}
+            <label class="grow">
+              <span>{i18n.t('os.description')}</span>
+              <input bind:value={policyDescription} maxlength="1024" />
+            </label>
+            <label>
+              <span>{i18n.t('os.mode')}</span>
+              <select bind:value={policyMode}>
+                <option value="SecurityOnly">{i18n.t('os.mode.SecurityOnly')}</option>
+                <option value="All">{i18n.t('os.mode.All')}</option>
+              </select>
+            </label>
+            <label>
+              <span>{i18n.t('os.reboot')}</span>
+              <select bind:value={policyReboot}>
+                <option value="Never">{i18n.t('os.reboot.Never')}</option>
+                <option value="IfRequired">{i18n.t('os.reboot.IfRequired')}</option>
+              </select>
+            </label>
+            <button class="primary" type="submit">
+              {editingPolicyId ? i18n.t('os.savePolicy') : i18n.t('os.newPolicy')}
+            </button>
+            <button type="button" onclick={resetPolicyForm}>{i18n.t('common.cancel')}</button>
+          </div>
+          <p class="muted small">{i18n.t('os.policyPerTarget')}</p>
+        </form>
+      {/if}
+
+      <div class="aligned">
+      <DataTable
+        rows={policies}
+        columns={policyColumns}
+        rowKey={(p) => p.id}
+        actions={policyActions}
+        emptyText={i18n.t('os.noPolicies')}
+        pageSize={25}
+      />
+      </div>
+
+    {:else if tab === 'windows'}
+      {#if auth.canEdit && windowFormOpen}
+        <form class="card form" onsubmit={saveWindow}>
+          <div class="row">
+            <label class="grow">
+              <span>{i18n.t('os.name')}</span>
+              <input bind:value={windowName} required maxlength="128" />
+            </label>
+            <label>
+              <span>{i18n.t('os.start')}</span>
+              <input type="time" bind:value={windowStart} required />
+            </label>
+            <label>
+              <span>{i18n.t('os.duration')}</span>
+              <select bind:value={windowDuration}>
+                {#each durations as d}
+                  <option value={d}>
+                    {d % 60 === 0 ? i18n.t('os.hours', { count: d / 60 }) : i18n.t('os.minutes', { count: d })}
+                  </option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              <span>{i18n.t('os.timeZone')}</span>
+              <select bind:value={windowZone}>
+                {#each zones as zone}
+                  <option value={zone}>{zone}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+          <div class="row days">
+            <span class="muted small">{i18n.t('os.days')}:</span>
+            {#each weekDays as day}
+              <label class="check">
+                <input type="checkbox" checked={windowDays.includes(day)} onchange={() => toggleDay(day)} />
+                {i18n.t(`day.${day}` as MessageKey)}
+              </label>
+            {/each}
+          </div>
+          <div class="row">
+            <button class="primary" type="submit" disabled={windowDays.length === 0}>
+              {editingWindowId ? i18n.t('os.saveWindow') : i18n.t('os.newWindow')}
+            </button>
             <button type="button" onclick={resetWindowForm}>{i18n.t('common.cancel')}</button>
-          {/if}
-        </div>
-        <p class="muted small">{i18n.t('os.windowRule')}</p>
-      </form>
-    {/if}
+          </div>
+          <p class="muted small">{i18n.t('os.windowRule')}</p>
+        </form>
+      {/if}
 
-    <div class="aligned">
-    <DataTable
-      rows={windows}
-      columns={windowColumns}
-      rowKey={(w) => w.id}
-      actions={windowActions}
-      emptyText={i18n.t('os.noWindows')}
-      pageSize={25}
-    />
-    </div>
+      <div class="aligned">
+      <DataTable
+        rows={windows}
+        columns={windowColumns}
+        rowKey={(w) => w.id}
+        actions={windowActions}
+        emptyText={i18n.t('os.noWindows')}
+        pageSize={25}
+      />
+      </div>
 
-    <!-- Runs -->
-    <h2>{i18n.t('os.runs')}</h2>
-    {#if runs.length === 0}
-      <p class="muted">{i18n.t('os.noRuns')}</p>
+    {:else if tab === 'runs'}
+      {#if runs.length === 0}
+        <p class="muted">{i18n.t('os.noRuns')}</p>
+      {:else}
+        <DataTable rows={runs} columns={runColumns} rowKey={(r) => r.id} pageSize={25} />
+      {/if}
+
     {:else}
-      <DataTable rows={runs} columns={runColumns} rowKey={(r) => r.id} pageSize={25} />
+      <p class="muted">{i18n.t('os.history.intro')}</p>
+      {#key runs.length}
+        <UpdateHistory />
+      {/key}
     {/if}
-
-    <h2>{i18n.t('os.history')}</h2>
-    <p class="muted">{i18n.t('os.history.intro')}</p>
-    {#key runs.length}
-      <UpdateHistory />
-    {/key}
   {/if}
 </section>
 
@@ -452,10 +472,6 @@
   h1 {
     font-size: 1.35rem;
     margin: 0 0 0.5rem;
-  }
-  h2 {
-    font-size: 1.05rem;
-    margin: 1.75rem 0 0.75rem;
   }
   h3 {
     font-size: 1rem;

@@ -12,6 +12,7 @@
   import DataTable, { type Column } from './DataTable.svelte'
   import { i18n, type MessageKey } from './i18n.svelte'
   import { versionText } from './versions'
+  import Tabs from './Tabs.svelte'
 
   const reasons = ['Failed', 'Pending', 'Running', 'VersionMismatch', 'RemovalPending', 'RemovalFailed']
 
@@ -154,11 +155,15 @@
 <section>
   <h1>{i18n.t('inv.title')}</h1>
 
-  <div class="tabs">
-    <button class="ghost" class:active={tab === 'programs'} onclick={() => show('programs')}>{i18n.t('inv.tab.programs')}</button>
-    <button class="ghost" class:active={tab === 'missing'} onclick={() => show('missing')}>{i18n.t('inv.tab.missing')}</button>
-    <button class="ghost" class:active={tab === 'compliance'} onclick={() => show('compliance')}>{i18n.t('inv.tab.compliance')}</button>
-  </div>
+  <Tabs
+    bind:active={tab}
+    onchange={(id) => show(id as typeof tab)}
+    tabs={[
+      { id: 'programs', label: i18n.t('inv.tab.programs') },
+      { id: 'missing', label: i18n.t('inv.tab.missing') },
+      { id: 'compliance', label: i18n.t('inv.tab.compliance') },
+    ]}
+  />
 
   {#if tab === 'compliance'}
     <p class="muted intro">{i18n.t('cmp.intro')}</p>
@@ -246,15 +251,6 @@
     flex-direction: column;
     gap: 0.25rem;
     font-size: 0.85rem;
-  }
-  .tabs {
-    display: flex;
-    gap: 0.25rem;
-    margin-bottom: 1rem;
-  }
-  .tabs .active {
-    font-weight: 600;
-    border-color: currentColor;
   }
   .grow {
     flex: 1;

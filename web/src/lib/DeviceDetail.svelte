@@ -10,6 +10,7 @@
   import UpdateRuns from './UpdateRuns.svelte'
   import UpdateHistory from './UpdateHistory.svelte'
   import MessageDialog from './MessageDialog.svelte'
+  import Tabs from './Tabs.svelte'
   import { formatSize } from './format'
   import { isOnline } from './status'
 
@@ -24,6 +25,7 @@
   let failed = $state(false)
 
   let messageDialog: MessageDialog
+  let tab = $state('overview')
   let certMessage = $state('')
   let certBusy = $state(false)
 
@@ -179,7 +181,33 @@
         {isOnline(device) ? i18n.t('devices.online') : i18n.t('devices.offline')}
       </span>
       {#if device.approvalPending}<span class="badge err">{i18n.t('dev.approval.badge')}</span>{/if}
+      {#if device.reinstallAllowedUntil}
+        <span class="badge run">{i18n.t('dev.reinstall.open', { until: i18n.formatDate(device.reinstallAllowedUntil) })}</span>
+      {/if}
+      {#if auth.canEdit}
+        <div class="actions">
+          {#if device.reinstallAllowedUntil}
+            <button onclick={() => deviceAction(() => api.setReinstall(id, false))}>{i18n.t('dev.reinstall.cancel')}</button>
+          {:else}
+            <button
+              title={i18n.t('dev.reinstall.hint')}
+              onclick={() => deviceAction(() => api.setReinstall(id, true), i18n.t('dev.reinstall.confirm', { name: device!.name }))}
+            >
+              {i18n.t('dev.reinstall.allow')}
+            </button>
+          {/if}
+          {#if auth.isAdmin}
+            <button title={i18n.t('dev.detail.certResetHint')} disabled={certBusy} onclick={resetCertificate}>
+              {i18n.t('dev.detail.certReset')}
+            </button>
+          {/if}
+          <button class="danger" title={i18n.t('dev.delete.hint')} onclick={removeDevice}>{i18n.t('dev.delete.button')}</button>
+        </div>
+      {/if}
     </header>
+
+    {#if certMessage}<p class="muted" role="status">{certMessage}</p>{/if}
+    {#if deviceError}<p class="error" role="alert">{deviceError}</p>{/if}
 
     {#if device.approvalPending}
       <div class="card notice warn">
@@ -209,134 +237,126 @@
       </div>
     {/if}
 
-    {#if deviceError}<p class="error" role="alert">{deviceError}</p>{/if}
-
-    <dl class="card facts">
+    <dl class="tiles">
       <div><dt>{i18n.t('devices.os')}</dt><dd>{device.osName} {device.osVersion}</dd></div>
-      <div><dt>{i18n.t('dev.detail.agent')}</dt><dd>{device.agentVersion ?? '–'}</dd></div>
       <div><dt>{i18n.t('devices.lastSeen')}</dt><dd>{device.lastSeenAt ? i18n.formatDate(device.lastSeenAt) : '–'}</dd></div>
-      <div><dt>{i18n.t('dev.detail.registered')}</dt><dd>{i18n.formatDate(device.registeredAt)}</dd></div>
       <div><dt>{i18n.t('devices.primaryUser')}</dt><dd>{device.primaryUser ?? '–'}</dd></div>
-      <div><dt>{i18n.t('devices.orgUnit')}</dt><dd>{device.orgUnit ?? '–'}</dd></div>
-      <div><dt>{i18n.t('devices.costCenter')}</dt><dd>{device.costCenter ?? '–'}</dd></div>
+      <div><dt>{i18n.t('dev.detail.agent')}</dt><dd>{device.agentVersion ?? '–'}</dd></div>
     </dl>
 
-    {#if auth.canEdit}
-      <div class="cert">
-        {#if device.reinstallAllowedUntil}
-          <button class="ghost" onclick={() => deviceAction(() => api.setReinstall(id, false))}>{i18n.t('dev.reinstall.cancel')}</button>
-          <span class="muted">{i18n.t('dev.reinstall.open', { until: i18n.formatDate(device.reinstallAllowedUntil) })}</span>
-        {:else}
-          <button class="ghost" onclick={() => deviceAction(() => api.setReinstall(id, true), i18n.t('dev.reinstall.confirm', { name: device!.name }))}>
-            {i18n.t('dev.reinstall.allow')}
-          </button>
-          <span class="muted">{i18n.t('dev.reinstall.hint')}</span>
+    <Tabs
+      bind:active={tab}
+      tabs={[
+        { id: 'overview', label: i18n.t('dev.tab.overview') },
+        { id: 'software', label: i18n.t('dev.tab.software'), count: installations.length },
+        { id: 'updates', label: i18n.t('dev.tab.updates') },
+        { id: 'programs', label: i18n.t('inv.programs'), count: inventory?.software.length ?? 0 },
+        { id: 'groups', label: i18n.t('dev.detail.groups'), count: groups.length },
+      ]}
+    />
+
+    {#if tab === 'overview'}
+      {@const h = inventory?.hardware}
+      <div class="panels">
+        <div class="card">
+          <h3>{i18n.t('dev.detail.device')}</h3>
+          <dl class="facts">
+            <div><dt>{i18n.t('dev.detail.registered')}</dt><dd>{i18n.formatDate(device.registeredAt)}</dd></div>
+            <div><dt>{i18n.t('devices.orgUnit')}</dt><dd>{device.orgUnit ?? '–'}</dd></div>
+            <div><dt>{i18n.t('devices.costCenter')}</dt><dd>{device.costCenter ?? '–'}</dd></div>
+            {#if h}
+              <div>
+                <dt>{i18n.t('inv.lastUser')}</dt>
+                <dd>
+                  {h.lastUser ?? '–'}
+                  {#if h.lastUser && h.lastLoginAt}<span class="muted"> · {i18n.formatDate(h.lastLoginAt)}</span>{/if}
+                </dd>
+              </div>
+              <div><dt>{i18n.t('inv.uptime')}</dt><dd>{h.bootTime ? uptimeText(h.bootTime) : '–'}</dd></div>
+            {/if}
+          </dl>
+        </div>
+
+        <div class="card">
+          <h3>{i18n.t('inv.hardware')}</h3>
+          {#if h}
+            <dl class="facts">
+              <div><dt>{i18n.t('inv.model')}</dt><dd>{[h.manufacturer, h.model].filter(Boolean).join(' ') || '–'}</dd></div>
+              <div><dt>{i18n.t('inv.cpu')}</dt><dd>{h.cpu ?? '–'}{h.cpuCores ? ` (${h.cpuCores})` : ''}</dd></div>
+              <div><dt>{i18n.t('inv.arch')}</dt><dd>{h.architecture ?? '–'}</dd></div>
+              <div><dt>{i18n.t('inv.memory')}</dt><dd>{h.memoryBytes ? formatSize(h.memoryBytes) : '–'}</dd></div>
+              <div>
+                <dt>{i18n.t('inv.disk')}</dt>
+                <dd>{h.diskTotalBytes ? `${formatSize(h.diskFreeBytes ?? 0)} / ${formatSize(h.diskTotalBytes)}` : '–'}</dd>
+              </div>
+              <div><dt>{i18n.t('inv.collected')}</dt><dd>{i18n.formatDate(h.collectedAt)}</dd></div>
+            </dl>
+          {:else}
+            <p class="muted">{i18n.t('inv.none')}</p>
+          {/if}
+        </div>
+
+        {#if h?.network?.length}
+          <div class="card">
+            <h3>{i18n.t('inv.network')}</h3>
+            <dl class="facts">
+              {#each h.network as adapter (adapter.name)}
+                <div>
+                  <dt>{adapter.name}{adapter.macAddress ? ` · ${adapter.macAddress}` : ''}</dt>
+                  <dd>{#each adapter.addresses as address}<div>{address}</div>{/each}</dd>
+                </div>
+              {/each}
+            </dl>
+          </div>
+        {/if}
+
+        {#if h?.disks?.length}
+          <div class="card">
+            <h3>{i18n.t('inv.volumes')}</h3>
+            <dl class="facts">
+              {#each h.disks as disk (disk.name)}
+                <div>
+                  <dt>{disk.name}</dt>
+                  <dd>{formatSize(disk.freeBytes)} / {formatSize(disk.totalBytes)} {i18n.t('inv.free')}</dd>
+                </div>
+              {/each}
+            </dl>
+          </div>
         {/if}
       </div>
-      <div class="cert">
-        <button class="ghost danger" onclick={removeDevice}>{i18n.t('dev.delete.button')}</button>
-        <span class="muted">{i18n.t('dev.delete.hint')}</span>
-      </div>
-    {/if}
-
-    {#if auth.isAdmin}
-      <div class="cert">
-        <button class="ghost" disabled={certBusy} onclick={resetCertificate}>{i18n.t('dev.detail.certReset')}</button>
-        <span class="muted">{certMessage || i18n.t('dev.detail.certResetHint')}</span>
-      </div>
-    {/if}
-
-    <h2>{i18n.t('inv.hardware')}</h2>
-    {#if inventory?.hardware}
-      {@const h = inventory.hardware}
-      <dl class="card facts">
-        <div><dt>{i18n.t('inv.model')}</dt><dd>{[h.manufacturer, h.model].filter(Boolean).join(' ') || '–'}</dd></div>
-        <div><dt>{i18n.t('inv.cpu')}</dt><dd>{h.cpu ?? '–'}{h.cpuCores ? ` (${h.cpuCores})` : ''}</dd></div>
-        <div><dt>{i18n.t('inv.arch')}</dt><dd>{h.architecture ?? '–'}</dd></div>
-        <div><dt>{i18n.t('inv.memory')}</dt><dd>{h.memoryBytes ? formatSize(h.memoryBytes) : '–'}</dd></div>
-        <div>
-          <dt>{i18n.t('inv.disk')}</dt>
-          <dd>{h.diskTotalBytes ? `${formatSize(h.diskFreeBytes ?? 0)} / ${formatSize(h.diskTotalBytes)}` : '–'}</dd>
-        </div>
-        <div>
-          <dt>{i18n.t('inv.lastUser')}</dt>
-          <dd>
-            {h.lastUser ?? '–'}
-            {#if h.lastUser && h.lastLoginAt}<span class="muted"> · {i18n.formatDate(h.lastLoginAt)}</span>{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{i18n.t('inv.uptime')}</dt>
-          <dd>{h.bootTime ? uptimeText(h.bootTime) : '–'}</dd>
-        </div>
-        <div><dt>{i18n.t('inv.collected')}</dt><dd>{i18n.formatDate(h.collectedAt)}</dd></div>
-      </dl>
-
-      {#if h.network?.length}
-        <h3>{i18n.t('inv.network')}</h3>
-        <dl class="card facts">
-          {#each h.network as adapter (adapter.name)}
-            <div>
-              <dt>{adapter.name}{adapter.macAddress ? ` · ${adapter.macAddress}` : ''}</dt>
-              <dd>{#each adapter.addresses as address}<div>{address}</div>{/each}</dd>
-            </div>
-          {/each}
-        </dl>
-      {/if}
-
-      {#if h.disks?.length}
-        <h3>{i18n.t('inv.volumes')}</h3>
-        <dl class="card facts">
-          {#each h.disks as disk (disk.name)}
-            <div>
-              <dt>{disk.name}</dt>
-              <dd>{formatSize(disk.freeBytes)} / {formatSize(disk.totalBytes)} {i18n.t('inv.free')}</dd>
-            </div>
-          {/each}
-        </dl>
-      {/if}
+    {:else if tab === 'software'}
+      <h2>{i18n.t('dev.detail.software')} ({installations.length})</h2>
+      <DataTable
+        rows={installations}
+        columns={softwareColumns}
+        rowKey={(i) => i.id}
+        actions={softwareActions}
+        emptyText={i18n.t('dev.detail.softwareEmpty')}
+        pageSize={25}
+      />
+      <DeviceProfiles deviceId={device.id} />
+    {:else if tab === 'updates'}
+      <h2>{i18n.t('os.runs')}</h2>
+      <UpdateRuns deviceId={device.id} />
+      <h2>{i18n.t('os.history')}</h2>
+      <UpdateHistory deviceId={device.id} />
+    {:else if tab === 'programs'}
+      <DataTable
+        rows={inventory?.software ?? []}
+        columns={programColumns}
+        rowKey={(p) => `${p.name}\u0000${p.version ?? ''}`}
+        emptyText={i18n.t('inv.none')}
+        pageSize={25}
+      />
     {:else}
-      <p class="muted">{i18n.t('inv.none')}</p>
+      <DataTable rows={groups} columns={groupColumns} rowKey={(g) => g.id} emptyText={i18n.t('dev.detail.groupsEmpty')} pageSize={25} />
     {/if}
-
-    <h2>{i18n.t('dev.detail.groups')} ({groups.length})</h2>
-    <DataTable rows={groups} columns={groupColumns} rowKey={(g) => g.id} emptyText={i18n.t('dev.detail.groupsEmpty')} pageSize={25} />
-
-    <h2>{i18n.t('dev.detail.software')} ({installations.length})</h2>
-    <DataTable
-      rows={installations}
-      columns={softwareColumns}
-      rowKey={(i) => i.id}
-      actions={softwareActions}
-      emptyText={i18n.t('dev.detail.softwareEmpty')}
-      pageSize={25}
-    />
-
-    <DeviceProfiles deviceId={device.id} />
-
-    <h2>{i18n.t('os.runs')}</h2>
-    <UpdateRuns deviceId={device.id} />
-
-    <h2>{i18n.t('os.history')}</h2>
-    <UpdateHistory deviceId={device.id} />
-
-    <h2>{i18n.t('inv.programs')} ({inventory?.software.length ?? 0})</h2>
-    <DataTable
-      rows={inventory?.software ?? []}
-      columns={programColumns}
-      rowKey={(p) => `${p.name}\u0000${p.version ?? ''}`}
-      emptyText={i18n.t('inv.none')}
-      pageSize={25}
-    />
   {/if}
 </section>
 
 <MessageDialog bind:this={messageDialog} />
 
 <style>
-  .danger {
-    color: var(--danger);
-  }
   .notice {
     display: grid;
     gap: 0.4rem;
@@ -361,9 +381,31 @@
     margin: 1rem 0 0.4rem;
     color: var(--muted);
   }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0 0;
+  }
+  .tiles div {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.6rem 0.8rem;
+    min-width: 0;
+  }
+  .panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  .panels h3 {
+    margin: 0 0 0.75rem;
+  }
   .facts {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
     gap: 0.9rem 1.5rem;
     margin: 0;
   }
@@ -387,13 +429,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     vertical-align: bottom;
-  }
-  .cert {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 1rem;
   }
   .error {
     color: var(--danger);

@@ -107,7 +107,7 @@
 {/snippet}
 
 {#snippet rowActions(t: TokenDto)}
-  <button class="ghost" onclick={() => remove(t)}>{i18n.t('common.delete')}</button>
+  <button class="ghost danger" onclick={() => remove(t)}>{i18n.t('common.delete')}</button>
 {/snippet}
 
 <section>
