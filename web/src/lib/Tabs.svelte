@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import { router } from './router.svelte'
 
   /**
@@ -20,7 +20,15 @@
     active = $bindable(),
     param = 'tab',
     onchange,
-  }: { tabs: Tab[]; active: string; param?: string; onchange?: (id: string) => void } = $props()
+    actions,
+  }: {
+    tabs: Tab[]
+    active: string
+    param?: string
+    onchange?: (id: string) => void
+    /** Buttons right-aligned in the tab bar, e.g. "New …" for the list of the active tab. */
+    actions?: Snippet
+  } = $props()
 
   // Tab from the address, once when the page opens
   untrack(() => {
@@ -61,12 +69,14 @@
       {tab.label}{#if tab.count != null}<span class="count">{tab.count}</span>{/if}
     </button>
   {/each}
+  {#if actions}<div class="actions">{@render actions()}</div>{/if}
 </div>
 
 <style>
   .tabs {
     display: flex;
     flex-wrap: wrap;
+    align-items: end;
     gap: 0.25rem 1.25rem;
     border-bottom: 1px solid var(--border);
     margin: 1.25rem 0 1rem;
@@ -89,6 +99,12 @@
     color: var(--text);
     border-bottom-color: var(--accent);
     font-weight: 600;
+  }
+  .actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.5rem;
+    padding-bottom: 0.35rem;
   }
   .count {
     margin-left: 0.4rem;

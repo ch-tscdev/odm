@@ -305,7 +305,16 @@
   {#if loading}
     <p class="muted">{i18n.t('devices.loading')}</p>
   {:else}
+    {#snippet tabActions()}
+      {#if auth.canEdit && tab === 'policies' && !policyFormOpen}
+        <button class="primary" onclick={() => (policyFormOpen = true)}>{i18n.t('os.newPolicy')}</button>
+      {:else if auth.canEdit && tab === 'windows' && !windowFormOpen}
+        <button class="primary" onclick={() => (windowFormOpen = true)}>{i18n.t('os.newWindow')}</button>
+      {/if}
+    {/snippet}
+
     <Tabs
+      actions={tabActions}
       bind:active={tab}
       tabs={[
         { id: 'policies', label: i18n.t('os.policies'), count: policies.length },
@@ -316,9 +325,6 @@
     />
 
     {#if tab === 'policies'}
-      {#if auth.canEdit && !policyFormOpen}
-        <div class="row intro"><button class="primary" onclick={() => (policyFormOpen = true)}>{i18n.t('os.newPolicy')}</button></div>
-      {/if}
       {#if auth.canEdit && policyFormOpen}
         <form class="card form" onsubmit={savePolicy}>
           <div class="row">
@@ -365,9 +371,6 @@
       </div>
 
     {:else if tab === 'windows'}
-      {#if auth.canEdit && !windowFormOpen}
-        <div class="row intro"><button class="primary" onclick={() => (windowFormOpen = true)}>{i18n.t('os.newWindow')}</button></div>
-      {/if}
       {#if auth.canEdit && windowFormOpen}
         <form class="card form" onsubmit={saveWindow}>
           <div class="row">

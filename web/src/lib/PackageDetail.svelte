@@ -397,7 +397,16 @@
     </header>
     {#if pkg.description}<p class="muted description">{pkg.description}</p>{/if}
 
+    {#snippet tabActions()}
+      {#if auth.canEdit && tab === 'versions' && pkg!.kind === 'Psadt' && !uploading}
+        <button class="primary" onclick={() => (uploading = true)}>{i18n.t('sw.newVersion')}</button>
+      {:else if auth.canEdit && tab === 'assignments' && !assigning}
+        <button class="primary" onclick={() => (assigning = true)}>{i18n.t('sw.newAssignment')}</button>
+      {/if}
+    {/snippet}
+
     <Tabs
+      actions={tabActions}
       bind:active={tab}
       tabs={[
         { id: 'config', label: i18n.t('sw.config') },
@@ -444,9 +453,6 @@
         <p class="muted small intro">{i18n.t('sw.revisionHint')}</p>
       {/if}
 
-      {#if auth.canEdit && pkg.kind === 'Psadt' && !uploading}
-        <div class="row intro"><button class="primary" onclick={() => (uploading = true)}>{i18n.t('sw.newVersion')}</button></div>
-      {/if}
       {#if auth.canEdit && pkg.kind === 'Psadt' && uploading}
         <form class="card form" onsubmit={upload}>
           <div class="row">
@@ -487,9 +493,6 @@
       {/if}
 
     {:else if tab === 'assignments'}
-      {#if auth.canEdit && !assigning}
-        <div class="row intro"><button class="primary" onclick={() => (assigning = true)}>{i18n.t('sw.newAssignment')}</button></div>
-      {/if}
       {#if auth.canEdit && assigning}
         <form class="card form" onsubmit={addAssignment}>
           <div class="row">

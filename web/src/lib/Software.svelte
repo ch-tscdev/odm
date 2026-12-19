@@ -128,7 +128,14 @@
 <section>
   <h1>{i18n.t('sw.title')}</h1>
 
+  {#snippet tabActions()}
+    {#if tab === 'packages' && auth.canEdit && !creating}
+      <button class="primary" onclick={() => (creating = true)}>{i18n.t('sw.new')}</button>
+    {/if}
+  {/snippet}
+
   <Tabs
+    actions={tabActions}
     bind:active={tab}
     tabs={[
       { id: 'packages', label: i18n.t('sw.tab.packages'), count: packages.length },
@@ -137,9 +144,6 @@
   />
 
   {#if tab === 'packages'}
-    {#if auth.canEdit && !creating}
-      <div class="row intro"><button class="primary" onclick={() => (creating = true)}>{i18n.t('sw.new')}</button></div>
-    {/if}
     {#if auth.canEdit && creating}
       <form class="card form" onsubmit={create}>
         <h2 class="form-title">{i18n.t('sw.new')}</h2>
