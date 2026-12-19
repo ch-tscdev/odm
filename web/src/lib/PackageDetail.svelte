@@ -22,6 +22,7 @@
   import { i18n, type MessageKey } from './i18n.svelte'
   import { revisionText, versionText } from './versions'
   import MessageDialog from './MessageDialog.svelte'
+  import Tabs from './Tabs.svelte'
   import PackageSpecForm from './PackageSpecForm.svelte'
   import RolloutEditor from './RolloutEditor.svelte'
   import { router } from './router.svelte'
@@ -54,6 +55,9 @@
   let notes = $state('')
   let files = $state<FileList | null>(null)
   let progress = $state<number | null>(null)
+  let tab = $state('config')
+  let uploading = $state(false)
+  let assigning = $state(false)
   let uploadError = $state<string | null>(null)
 
   // Neue Zuweisung
@@ -148,6 +152,7 @@
       version = ''
       notes = ''
       files = null
+      uploading = false
       await loadPackage()
       await loadInstallations()
     } catch (e) {
@@ -177,6 +182,7 @@
       rollout = null
       deviceSearch = ''
       deviceId = ''
+      assigning = false
       await loadAssignments()
     } catch (e) {
       assignErrorKey = e instanceof ApiError && e.status === 409 ? 'sw.assignExists' : 'sw.assignFailed'
@@ -307,7 +313,7 @@
 {#snippet versionDate(v: VersionDto)}{i18n.formatDate(v.uploadedAt)}{/snippet}
 {#snippet versionActions(v: VersionDto)}
   <button class="ghost" onclick={() => downloadVersion(v)}>{i18n.t('sw.downloadVersion')}</button>
-  <button class="ghost" onclick={() => removeVersion(v)}>{i18n.t('sw.deleteVersion')}</button>
+  <button class="ghost danger" onclick={() => removeVersion(v)}>{i18n.t('sw.deleteVersion')}</button>
 {/snippet}
 {#snippet versionSha(v: VersionDto)}<code title={v.sha256 ?? ''}>{(v.sha256 ?? '').slice(0, 12)}…</code>{/snippet}
 
@@ -346,7 +352,7 @@
 {/snippet}
 
 {#snippet assignmentActions(a: AssignmentDto)}
-  <button class="ghost" onclick={() => removeAssignment(a)}>{i18n.t('sw.removeAssignment')}</button>
+  <button class="ghost danger" onclick={() => removeAssignment(a)}>{i18n.t('sw.removeAssignment')}</button>
 {/snippet}
 
 {#snippet installationDevice(i: InstallationDto)}
@@ -380,200 +386,213 @@
   {:else if notFound || !pkg}
     <p class="muted">{i18n.t('sw.notFound')}</p>
   {:else}
-    <header class="head">
-      <div>
-        <h1>{pkg.name}</h1>
-        <p class="muted">{pkg.description ?? i18n.t(`sw.kind.${pkg.kind}` as MessageKey)}</p>
-      </div>
+    <header class="page-head head">
+      <h1>{pkg.name}</h1>
+      <span class="badge">{i18n.t(`sw.kind.${pkg.kind}` as MessageKey)}</span>
       {#if auth.canEdit}
-        <button class="ghost" onclick={removePackage}>{i18n.t('common.delete')}</button>
+        <div class="actions">
+          <button class="danger" onclick={removePackage}>{i18n.t('sw.deletePackage')}</button>
+        </div>
       {/if}
     </header>
+    {#if pkg.description}<p class="muted description">{pkg.description}</p>{/if}
 
-    <!-- Einstellungen -->
-    <h2>{i18n.t('sw.config')}</h2>
-    <form class="card form" onsubmit={saveConfig}>
-      <fieldset disabled={!auth.canEdit}>
-        <label>
-          <span>{i18n.t('sw.name.label')}</span>
-          <input bind:value={pkgName} required maxlength="128" />
-        </label>
-        <label>
-          <span>{i18n.t('sw.description')}</span>
-          <input bind:value={pkgDescription} maxlength="1024" />
-        </label>
-        {#key pkg.id}
-          <PackageSpecForm kind={pkg.kind} bind:spec {secretNames} platformLocked />
-        {/key}
-        <div class="deps">
-          <span class="deps-title">{i18n.t('sw.deps')}</span>
-          <p class="muted small">{i18n.t('sw.deps.hint')}</p>
-          {#if allPackages.length === 0}
-            <p class="muted small">{i18n.t('sw.deps.none')}</p>
-          {:else}
-            <DependencyPicker options={allPackages} bind:selected={dependsOn} />
-          {/if}
-        </div>
-      </fieldset>
-      {#if auth.canEdit}
-        <div class="row">
-          <button class="primary" type="submit">{i18n.t('sw.saveConfig')}</button>
-          {#if configMessage}<span class="muted small">{configMessage}</span>{/if}
-        </div>
-      {/if}
-      {#if configError}<p class="error" role="alert">{configError}</p>{/if}
-    </form>
+    <Tabs
+      bind:active={tab}
+      tabs={[
+        { id: 'config', label: i18n.t('sw.config') },
+        { id: 'versions', label: pkg.kind === 'Psadt' ? i18n.t('sw.versions') : i18n.t('sw.revisions'), count: pkg.versions.length },
+        { id: 'assignments', label: i18n.t('sw.assignments'), count: assignments.length },
+        { id: 'installations', label: i18n.t('sw.installations'), count: installations.length },
+      ]}
+    />
 
-    <!-- Versionen bzw. Revisionen -->
-    <h2>{pkg.kind === 'Psadt' ? i18n.t('sw.versions') : i18n.t('sw.revisions')}</h2>
-    {#if pkg.kind !== 'Psadt'}
-      <p class="muted small">{i18n.t('sw.revisionHint')}</p>
-    {/if}
-
-    {#if auth.canEdit && pkg.kind === 'Psadt'}
-      <form class="card form" onsubmit={upload}>
-        <div class="row">
+    {#if tab === 'config'}
+      <form class="card form" onsubmit={saveConfig}>
+        <fieldset disabled={!auth.canEdit}>
           <label>
-            <span>{i18n.t('sw.version')}</span>
-            <input bind:value={version} required maxlength="64" placeholder="1.0.0" />
+            <span>{i18n.t('sw.name.label')}</span>
+            <input bind:value={pkgName} required maxlength="128" />
           </label>
-          <label class="grow">
-            <span>{i18n.t('sw.notes')}</span>
-            <input bind:value={notes} maxlength="1024" />
+          <label>
+            <span>{i18n.t('sw.description')}</span>
+            <input bind:value={pkgDescription} maxlength="1024" />
           </label>
-          <label class="grow">
-            <span>{i18n.t('sw.file')}</span>
-            <input type="file" accept=".zip" bind:files required />
-          </label>
-          <button class="primary" type="submit" disabled={progress !== null}>{i18n.t('sw.uploadBtn')}</button>
-        </div>
-        {#if progress !== null}
-          <progress value={progress} max="1"></progress>
-          <p class="muted small">{i18n.t('sw.uploading', { percent: Math.round(progress * 100) })}</p>
+          {#key pkg.id}
+            <PackageSpecForm kind={pkg.kind} bind:spec {secretNames} platformLocked />
+          {/key}
+          <div class="deps">
+            <span class="deps-title">{i18n.t('sw.deps')}</span>
+            <p class="muted small">{i18n.t('sw.deps.hint')}</p>
+            {#if allPackages.length === 0}
+              <p class="muted small">{i18n.t('sw.deps.none')}</p>
+            {:else}
+              <DependencyPicker options={allPackages} bind:selected={dependsOn} />
+            {/if}
+          </div>
+        </fieldset>
+        {#if auth.canEdit}
+          <div class="row">
+            <button class="primary" type="submit">{i18n.t('sw.saveConfig')}</button>
+            {#if configMessage}<span class="muted small">{configMessage}</span>{/if}
+          </div>
         {/if}
-        {#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}
+        {#if configError}<p class="error" role="alert">{configError}</p>{/if}
       </form>
-    {/if}
+    {:else if tab === 'versions'}
+      {#if pkg.kind !== 'Psadt'}
+        <p class="muted small intro">{i18n.t('sw.revisionHint')}</p>
+      {/if}
 
-    {#if pkg.versions.length === 0}
-      <p class="muted">{i18n.t('sw.noVersions')}</p>
-    {:else}
-      {#if versionError}<p class="error" role="alert">{versionError}</p>{/if}
-      <DataTable
-        rows={pkg.versions}
-        columns={versionColumns}
-        rowKey={(v) => v.id}
-        actions={auth.canEdit && pkg.kind === 'Psadt' ? versionActions : undefined}
-        pageSize={25}
-      />
-    {/if}
-
-    <!-- Zuweisungen -->
-    <h2>{i18n.t('sw.assignments')}</h2>
-
-    {#if auth.canEdit}
-      <form class="card form" onsubmit={addAssignment}>
-        <div class="row">
-          <label>
-            <span>{i18n.t('sw.targetKind')}</span>
-            <select bind:value={targetKind}>
-              {#each ['Group', 'Device'] as kind}
-                <option value={kind}>{i18n.t(`sw.targetKind.${kind}` as MessageKey)}</option>
-              {/each}
-            </select>
-          </label>
-
-          {#if targetKind === 'Group'}
-            <label class="grow">
-              <span>{i18n.t('sw.pickGroup')}</span>
-              <select bind:value={groupId} required>
-                <option value="" disabled>–</option>
-                {#each groups as g (g.id)}
-                  <option value={g.id}>{g.name} ({g.deviceCount})</option>
-                {/each}
-              </select>
-            </label>
-          {:else}
-            <label class="grow">
-              <span>{i18n.t('sw.searchDevice')}</span>
-              <input bind:value={deviceSearch} />
-            </label>
-            <label class="grow">
-              <span>{i18n.t('sw.pickDevice')}</span>
-              <select bind:value={deviceId} required>
-                <option value="" disabled>–</option>
-                {#each deviceResults as d (d.id)}
-                  <option value={d.id}>{d.name}</option>
-                {/each}
-              </select>
-            </label>
-          {/if}
-
-          <label>
-            <span>{i18n.t('sw.intent')}</span>
-            <select bind:value={intent}>
-              <option value="Install">{i18n.t('sw.intent.Install')}</option>
-              <option value="Uninstall">{i18n.t('sw.intent.Uninstall')}</option>
-            </select>
-          </label>
-
-          {#if pkg.kind === 'Psadt' && intent === 'Install'}
-          <label>
-            <span>{i18n.t('sw.policy')}</span>
-            <select bind:value={policy}>
-              <option value="Latest">{i18n.t('sw.policy.Latest')}</option>
-              <option value="Pinned">{i18n.t('sw.policy.Pinned')}</option>
-            </select>
-          </label>
-
-          {#if policy === 'Pinned'}
+      {#if auth.canEdit && pkg.kind === 'Psadt' && !uploading}
+        <div class="row intro"><button class="primary" onclick={() => (uploading = true)}>{i18n.t('sw.newVersion')}</button></div>
+      {/if}
+      {#if auth.canEdit && pkg.kind === 'Psadt' && uploading}
+        <form class="card form" onsubmit={upload}>
+          <div class="row">
             <label>
               <span>{i18n.t('sw.version')}</span>
-              <select bind:value={pinnedId} required>
-                <option value="" disabled>–</option>
-                {#each pkg.versions as v (v.id)}
-                  <option value={v.id}>{v.version}</option>
+              <input bind:value={version} required maxlength="64" placeholder="1.0.0" />
+            </label>
+            <label class="grow">
+              <span>{i18n.t('sw.notes')}</span>
+              <input bind:value={notes} maxlength="1024" />
+            </label>
+            <label class="grow">
+              <span>{i18n.t('sw.file')}</span>
+              <input type="file" accept=".zip" bind:files required />
+            </label>
+            <button class="primary" type="submit" disabled={progress !== null}>{i18n.t('sw.uploadBtn')}</button>
+            <button type="button" disabled={progress !== null} onclick={() => (uploading = false)}>{i18n.t('common.cancel')}</button>
+          </div>
+          {#if progress !== null}
+            <progress value={progress} max="1"></progress>
+            <p class="muted small">{i18n.t('sw.uploading', { percent: Math.round(progress * 100) })}</p>
+          {/if}
+          {#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}
+        </form>
+      {/if}
+
+      {#if pkg.versions.length === 0}
+        <p class="muted">{i18n.t('sw.noVersions')}</p>
+      {:else}
+        {#if versionError}<p class="error" role="alert">{versionError}</p>{/if}
+        <DataTable
+          rows={pkg.versions}
+          columns={versionColumns}
+          rowKey={(v) => v.id}
+          actions={auth.canEdit && pkg.kind === 'Psadt' ? versionActions : undefined}
+          pageSize={25}
+        />
+      {/if}
+
+    {:else if tab === 'assignments'}
+      {#if auth.canEdit && !assigning}
+        <div class="row intro"><button class="primary" onclick={() => (assigning = true)}>{i18n.t('sw.newAssignment')}</button></div>
+      {/if}
+      {#if auth.canEdit && assigning}
+        <form class="card form" onsubmit={addAssignment}>
+          <div class="row">
+            <label>
+              <span>{i18n.t('sw.targetKind')}</span>
+              <select bind:value={targetKind}>
+                {#each ['Group', 'Device'] as kind}
+                  <option value={kind}>{i18n.t(`sw.targetKind.${kind}` as MessageKey)}</option>
                 {/each}
               </select>
             </label>
+
+            {#if targetKind === 'Group'}
+              <label class="grow">
+                <span>{i18n.t('sw.pickGroup')}</span>
+                <select bind:value={groupId} required>
+                  <option value="" disabled>–</option>
+                  {#each groups as g (g.id)}
+                    <option value={g.id}>{g.name} ({g.deviceCount})</option>
+                  {/each}
+                </select>
+              </label>
+            {:else}
+              <label class="grow">
+                <span>{i18n.t('sw.searchDevice')}</span>
+                <input bind:value={deviceSearch} />
+              </label>
+              <label class="grow">
+                <span>{i18n.t('sw.pickDevice')}</span>
+                <select bind:value={deviceId} required>
+                  <option value="" disabled>–</option>
+                  {#each deviceResults as d (d.id)}
+                    <option value={d.id}>{d.name}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+
+            <label>
+              <span>{i18n.t('sw.intent')}</span>
+              <select bind:value={intent}>
+                <option value="Install">{i18n.t('sw.intent.Install')}</option>
+                <option value="Uninstall">{i18n.t('sw.intent.Uninstall')}</option>
+              </select>
+            </label>
+
+            {#if pkg.kind === 'Psadt' && intent === 'Install'}
+            <label>
+              <span>{i18n.t('sw.policy')}</span>
+              <select bind:value={policy}>
+                <option value="Latest">{i18n.t('sw.policy.Latest')}</option>
+                <option value="Pinned">{i18n.t('sw.policy.Pinned')}</option>
+              </select>
+            </label>
+
+            {#if policy === 'Pinned'}
+              <label>
+                <span>{i18n.t('sw.version')}</span>
+                <select bind:value={pinnedId} required>
+                  <option value="" disabled>–</option>
+                  {#each pkg.versions as v (v.id)}
+                    <option value={v.id}>{v.version}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+
+            {/if}
+
+            <button class="primary" type="submit">{i18n.t('sw.assign')}</button>
+            <button type="button" onclick={() => (assigning = false)}>{i18n.t('common.cancel')}</button>
+          </div>
+          {#if intent === 'Install'}
+            <RolloutEditor bind:value={rollout} {groups} />
           {/if}
+          <p class="muted small">{intent === 'Uninstall' ? i18n.t('sw.intentHint') : i18n.t('sw.assignmentHint')}</p>
+          {#if assignErrorKey}<p class="error" role="alert">{i18n.t(assignErrorKey)}</p>{/if}
+        </form>
+      {/if}
 
-          {/if}
+      {#if assignments.length === 0}
+        <p class="muted">{i18n.t('sw.noAssignments')}</p>
+      {:else}
+        <DataTable
+          rows={assignments}
+          columns={assignmentColumns}
+          rowKey={(a) => a.id}
+          actions={auth.canEdit ? assignmentActions : undefined}
+          pageSize={25}
+        />
+      {/if}
 
-          <button class="primary" type="submit">{i18n.t('sw.assign')}</button>
-        </div>
-        {#if intent === 'Install'}
-          <RolloutEditor bind:value={rollout} {groups} />
-        {/if}
-        <p class="muted small">{intent === 'Uninstall' ? i18n.t('sw.intentHint') : i18n.t('sw.assignmentHint')}</p>
-        {#if assignErrorKey}<p class="error" role="alert">{i18n.t(assignErrorKey)}</p>{/if}
-      </form>
-    {/if}
-
-    {#if assignments.length === 0}
-      <p class="muted">{i18n.t('sw.noAssignments')}</p>
     {:else}
-      <DataTable
-        rows={assignments}
-        columns={assignmentColumns}
-        rowKey={(a) => a.id}
-        actions={auth.canEdit ? assignmentActions : undefined}
-        pageSize={25}
-      />
-    {/if}
-
-    <!-- Installationen -->
-    <h2>{i18n.t('sw.installations')}</h2>
-
-    {#if installations.length === 0}
-      <p class="muted">{i18n.t('sw.noInstallations')}</p>
-    {:else}
-      <DataTable
-        rows={installations}
-        columns={installationColumns}
-        rowKey={(i) => i.id}
-        actions={installationActions}
-      />
+      {#if installations.length === 0}
+        <p class="muted">{i18n.t('sw.noInstallations')}</p>
+      {:else}
+        <DataTable
+          rows={installations}
+          columns={installationColumns}
+          rowKey={(i) => i.id}
+          actions={installationActions}
+        />
+      {/if}
     {/if}
   {/if}
 </section>
@@ -593,21 +612,17 @@
     font-size: 0.9rem;
   }
   .head {
-    display: flex;
-    justify-content: space-between;
-    align-items: start;
-    margin: 0.75rem 0 0.5rem;
+    margin: 0.75rem 0 0;
+  }
+  .description {
+    margin: 0.4rem 0 0;
+  }
+  .intro {
+    margin-bottom: 0.75rem;
   }
   h1 {
     font-size: 1.35rem;
     margin: 0;
-  }
-  h2 {
-    font-size: 1.05rem;
-    margin: 1.75rem 0 0.75rem;
-  }
-  .head p {
-    margin: 0.2rem 0 0;
   }
   .form {
     display: grid;
@@ -641,9 +656,6 @@
   }
   .strong {
     font-weight: 600;
-  }
-  .actions {
-    text-align: right;
   }
   fieldset {
     border: none;

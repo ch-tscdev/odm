@@ -222,7 +222,7 @@
 </script>
 
 {#snippet assignmentActions(a: (typeof assignments)[number])}
-  <button class="ghost" onclick={() => removeAssignment(a)}>{i18n.t('sw.removeAssignment')}</button>
+  <button class="ghost danger" onclick={() => removeAssignment(a)}>{i18n.t('sw.removeAssignment')}</button>
 {/snippet}
 
 <section>
@@ -236,7 +236,7 @@
     <div class="head">
       <h1>{name}</h1>
       {#if auth.canEdit}
-        <button class="ghost" onclick={removeProfile}>{i18n.t('common.delete')}</button>
+        <button class="danger" onclick={removeProfile}>{i18n.t('common.delete')}</button>
       {/if}
     </div>
 

@@ -54,7 +54,7 @@
 {#snippet rowActions(group: GroupDto)}
   {#if auth.canEdit}
     <a class="link" href={`#/groups/${group.id}`}>{i18n.t('common.edit')}</a>
-    <button class="ghost" onclick={() => remove(group)}>{i18n.t('common.delete')}</button>
+    <button class="ghost danger" onclick={() => remove(group)}>{i18n.t('common.delete')}</button>
   {/if}
 {/snippet}
 
