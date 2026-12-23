@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>Odm.Agent</RootNamespace>
     <AssemblyName>odm-agent</AssemblyName>
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>

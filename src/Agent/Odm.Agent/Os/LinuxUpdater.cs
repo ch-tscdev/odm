@@ -67,14 +67,14 @@ public sealed class LinuxUpdater : IOsUpdater
 
         if (packages.Count == 0)
         {
-            return new OsUpdateResult(true, 0, 0, [], AptRebootRequired(), "No updates available.");
+            return new OsUpdateResult(true, 0, 0, [], AptRebootRequired(), Join("No updates available.", await AptAutoremoveAsync(timeout, ct)));
         }
 
         // Security only names the upgraded packages; new ones (e.g. the next kernel image) follow as their dependencies.
         var upgradable = lines.Where(IsUpgrade).Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]).Distinct().ToList();
         if (securityOnly && upgradable.Count == 0)
         {
-            return new OsUpdateResult(true, 0, 0, [], AptRebootRequired(), "No updates available.");
+            return new OsUpdateResult(true, 0, 0, [], AptRebootRequired(), Join("No updates available.", await AptAutoremoveAsync(timeout, ct)));
         }
 
         var upgrade = await ProcessRunner.RunAsync("/usr/bin/apt-get", AptUpgradeArguments(securityOnly, upgradable), timeout, ct, AptEnvironment);
@@ -84,8 +84,54 @@ public sealed class LinuxUpdater : IOsUpdater
                 upgrade.TimedOut ? "Timed out." : $"apt-get failed (exit code {upgrade.ExitCode}). {Tail(upgrade.Error)}");
         }
 
-        return new OsUpdateResult(true, packages.Count, 0, Titles(titles), AptRebootRequired(), null);
+        return new OsUpdateResult(true, packages.Count, 0, Titles(titles), AptRebootRequired(), await AptAutoremoveAsync(timeout, ct));
     }
+
+    /// <summary>
+    /// Removes old kernels and other packages that are no longer needed ("apt-get autoremove --purge"). apt keeps the
+    /// running kernel, the newest and the one before it (APT::NeverAutoRemove from /etc/kernel/postinst.d/apt-auto-removal),
+    /// so a reboot into the new kernel can still fall back. Held (pinned) packages are not removed. A failure does not
+    /// fail the update; it is reported in the message.
+    /// </summary>
+    private static async Task<string?> AptAutoremoveAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        var result = await ProcessRunner.RunAsync("/usr/bin/apt-get", AptAutoremoveArguments(), timeout, ct, AptEnvironment);
+        if (result.TimedOut || result.ExitCode != 0)
+        {
+            return result.TimedOut
+                ? "Removing unused packages timed out."
+                : $"Removing unused packages failed (exit code {result.ExitCode}). {Tail(result.Error)}";
+        }
+
+        var removed = AptRemovedPackages(result.Output);
+        return removed.Count == 0 ? null : $"Removed unused packages: {string.Join(", ", removed.Take(50))}{(removed.Count > 50 ? " …" : "")}";
+    }
+
+    public static List<string> AptAutoremoveArguments() =>
+    [
+        "-y", "-q",
+        "-o", "Dpkg::Options::=--force-confdef",
+        "-o", "Dpkg::Options::=--force-confold",
+        "autoremove", "--purge"
+    ];
+
+    /// <summary>Package names from the "Removing name (version) ..." / "Purging configuration files for name ..." lines.</summary>
+    public static List<string> AptRemovedPackages(string output) =>
+        output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => l.StartsWith("Removing ", StringComparison.Ordinal))
+            .Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(p => p.Length > 1)
+            .Select(p => p[1])
+            .Distinct()
+            .ToList();
+
+    private static string? Join(string? first, string? second) =>
+        (first, second) switch
+        {
+            (null, _) => second,
+            (_, null) => first,
+            _ => $"{first} {second}"
+        };
 
     /// <summary>Simulated upgrade, including updates that need new packages (kernel) and phased updates.</summary>
     public static List<string> AptSimulationArguments() => ["-s", "-o", IncludePhased, "upgrade", WithNewPackages];
@@ -136,7 +182,7 @@ public sealed class LinuxUpdater : IOsUpdater
         var check = await ProcessRunner.RunAsync(manager, ["-q", "check-update", .. security], timeout, ct, RpmEnvironment);
         if (check.ExitCode == 0)
         {
-            return new OsUpdateResult(true, 0, 0, [], await RpmRebootRequiredAsync(ct), null);
+            return new OsUpdateResult(true, 0, 0, [], await RpmRebootRequiredAsync(ct), await RpmAutoremoveAsync(manager, timeout, ct));
         }
 
         if (check.ExitCode != 100)
@@ -161,7 +207,26 @@ public sealed class LinuxUpdater : IOsUpdater
                 upgrade.TimedOut ? "Timed out." : $"{Path.GetFileName(manager)} failed (exit code {upgrade.ExitCode}). {Tail(upgrade.Error)}");
         }
 
-        return new OsUpdateResult(true, packages.Count, 0, Titles(packages.Select(p => p.Title).ToList()), await RpmRebootRequiredAsync(ct), null);
+        return new OsUpdateResult(true, packages.Count, 0, Titles(packages.Select(p => p.Title).ToList()), await RpmRebootRequiredAsync(ct),
+            await RpmAutoremoveAsync(manager, timeout, ct));
+    }
+
+    /// <summary>
+    /// "dnf autoremove" / "yum autoremove": removes packages that are no longer needed. Old kernels are removed by dnf/yum
+    /// itself during the upgrade (installonly_limit, 3 by default; the running kernel is protected). A failure does not
+    /// fail the update; it is reported in the message.
+    /// </summary>
+    private static async Task<string?> RpmAutoremoveAsync(string manager, TimeSpan timeout, CancellationToken ct)
+    {
+        var result = await ProcessRunner.RunAsync(manager, ["-y", "autoremove"], timeout, ct, RpmEnvironment);
+        if (result.TimedOut || result.ExitCode != 0)
+        {
+            return result.TimedOut
+                ? "Removing unused packages timed out."
+                : $"Removing unused packages failed (exit code {result.ExitCode}). {Tail(result.Error)}";
+        }
+
+        return null;
     }
 
     private static async Task<bool> RpmRebootRequiredAsync(CancellationToken ct)

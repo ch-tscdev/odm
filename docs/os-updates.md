@@ -15,9 +15,14 @@
 - **Windows:** Windows Update Agent API (COM, called directly from the agent without a script or an extra process) as SYSTEM. *Security only* = categories Security Updates and Critical Updates.
 - **Linux (DEB):** `apt-get update`, then `upgrade --with-new-pkgs`: like `apt upgrade`, updates that need new packages (above all
   kernel updates) are installed, but no package is removed (unlike `full-upgrade`). For *security only* just packages from
-  `*-security` sources (plus the new packages they depend on). Old kernels are not removed automatically (`apt autoremove`).
-  Packages held with `apt-mark hold` (e.g. pinned versions of ODM packages) are left out.
-- **Linux (RPM):** `dnf` or `yum` (`--security` for *security only*); packages locked with `versionlock` are left out.
+  `*-security` sources (plus the new packages they depend on). Packages held with `apt-mark hold` (e.g. pinned versions of
+  ODM packages) are left out. Afterwards, also when there was nothing to update, `apt-get autoremove --purge` removes old
+  kernels and other packages that are no longer needed; apt keeps the running kernel, the newest and the one before it, so a
+  restart into the new kernel can still fall back. The removed packages are listed in the run's message.
+- **Linux (RPM):** `dnf` or `yum` (`--security` for *security only*); packages locked with `versionlock` are left out. Old
+  kernels are removed by dnf/yum itself (`installonly_limit`, 3 by default, the running kernel is protected); afterwards
+  `autoremove` removes packages that are no longer needed.
+- If removing unused packages fails, the update still counts as successful; the message says why.
 - **Restart:** only if the policy allows it, a restart is required and at least 5 minutes remain in the window. It is scheduled with
   a 2-minute delay so the agent can report the result first. A job that reaches the agent just before the window ends (device was offline) is not started.
 - On Linux, if `shutdown` is refused because of an inhibitor (e.g. an open desktop session), the restart is scheduled with `systemd-run ... systemctl reboot --ignore-inhibitors`; the policy's "restart if required" therefore also applies to devices with logged-in users.
