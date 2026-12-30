@@ -136,6 +136,9 @@
 
 {#snippet packageName(i: InstallationDto)}
   <a href={`#/software/${i.packageId}`}>{i.packageName}</a>
+  {#if i.neededBy?.length}
+    <div class="note">{i18n.t('dev.detail.neededBy', { names: i.neededBy.join(', ') })}</div>
+  {/if}
 {/snippet}
 
 {#snippet status(i: InstallationDto)}
@@ -152,6 +155,11 @@
   {:else}
     <span class="msg" title={i18n.server(i.message)}>{i18n.server(i.message) || '–'}</span>
   {/if}
+  {#each i.skippedDependencies ?? [] as skipped}
+    <div class="note" class:warning={skipped.reason === 'noVersion'}>
+      {i18n.t(`dev.detail.skipped.${skipped.reason}` as MessageKey, { name: skipped.name })}
+    </div>
+  {/each}
 {/snippet}
 
 {#snippet softwareActions(i: InstallationDto)}
@@ -422,6 +430,16 @@
     margin: 0.1rem 0 0;
     font-weight: 600;
     overflow-wrap: anywhere;
+  }
+  .note {
+    max-width: 20rem;
+    white-space: normal;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .note.warning {
+    color: var(--danger);
   }
   .msg {
     display: inline-block;

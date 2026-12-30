@@ -202,15 +202,21 @@ internal static class AssignmentEndpoints
                 .ToListAsync(ct);
 
             var packageIds = rows.Select(i => i.PackageId).Distinct().ToList();
-            var names = await db.Packages.AsNoTracking()
-                .Where(p => packageIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var versions = await VersionLabels.LoadAsync(db.Versions.Where(v => packageIds.Contains(v.PackageId)), ct);
 
-            // Waiting installations: which required packages are not installed yet?
             var edges = (await db.Dependencies.AsNoTracking().Select(d => new { d.PackageId, d.DependsOnId }).ToListAsync(ct))
                 .ToLookup(d => d.PackageId, d => d.DependsOnId);
             var statusByPackage = rows.ToDictionary(i => i.PackageId, i => i.Status);
+            var onDevice = packageIds.ToHashSet();
+            var staying = rows.Where(i => !i.Removal && i.Status != InstallStatus.Removed).Select(i => i.PackageId).ToList();
+
+            // Packages on the device and everything they require (which may be missing on the device).
+            var relevant = packageIds.SelectMany(id => DependencyRules.Closure(id, edges)).Concat(packageIds).Distinct().ToList();
+            var packages = await db.Packages.AsNoTracking().Where(p => relevant.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+            var names = packages.ToDictionary(p => p.Key, p => p.Value.Name);
+            var withVersion = (await db.Versions.AsNoTracking().Where(v => relevant.Contains(v.PackageId))
+                .Select(v => v.PackageId).Distinct().ToListAsync(ct)).ToHashSet();
+            bool Applies(Guid id) => packages.TryGetValue(id, out var p) && DistroFamily.Applies(p.Kind, p.Spec, device);
 
             return Results.Ok(rows.Select(i => new InstallationDto(
                 i.Id, i.DeviceId, device.Name,
@@ -219,10 +225,17 @@ internal static class AssignmentEndpoints
                 VersionLabels.Installed(i, versions),
                 i.Status.ToString(), i.Attempts, i.Message, i.UpdatedAt, i.Removal,
                 i.Status == InstallStatus.Pending && !i.Removal
+                    // Waiting installations: which required packages are not installed yet?
                     ? DependencyRules.Closure(i.PackageId, edges)
                         .Where(d => statusByPackage.TryGetValue(d, out var s) && s != InstallStatus.Installed)
                         .Select(d => names.GetValueOrDefault(d, "?")).Order().ToList()
-                    : null)));
+                    : null,
+                DependencyRules.NeededBy(i.PackageId, staying, edges).Select(d => names.GetValueOrDefault(d, "?")).Order().ToList(),
+                i.Removal
+                    ? null
+                    : DependencyRules.Skipped(i.PackageId, edges, onDevice, Applies, withVersion)
+                        .Select(s => new SkippedDependencyDto(names.GetValueOrDefault(s.Id, "?"), s.Reason))
+                        .OrderBy(s => s.Name).ToList())));
         });
 
         installations.MapPost("/{id:guid}/retry", async (Guid id, SoftwareDbContext db, DeploymentTrigger trigger, CancellationToken ct) =>

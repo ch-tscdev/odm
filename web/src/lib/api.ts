@@ -368,6 +368,10 @@ export interface InstallationDto {
   updatedAt: string
   removal: boolean
   waitingFor: string[] | null
+  /** Packages on the device that directly require this one (device view only). */
+  neededBy: string[] | null
+  /** Required packages that ODM does not install on this device (device view only). */
+  skippedDependencies: { name: string; reason: 'platform' | 'noVersion' }[] | null
 }
 
 export type UpdateMode = 'SecurityOnly' | 'All'
