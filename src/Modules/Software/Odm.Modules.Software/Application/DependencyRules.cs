@@ -31,6 +31,22 @@ public static class DependencyRules
         return result;
     }
 
+    /// <summary>Which of the packages on a device directly require the package.</summary>
+    public static List<Guid> NeededBy(Guid packageId, IEnumerable<Guid> onDevice, ILookup<Guid, Guid> edges) =>
+        onDevice.Where(id => id != packageId && edges[id].Contains(packageId)).ToList();
+
+    /// <summary>
+    /// Required packages (directly or indirectly) that the reconciler leaves out on a device, with the reason. The same
+    /// conditions as in the reconciler; a package that is merely not created yet is not reported.
+    /// </summary>
+    public static List<(Guid Id, string Reason)> Skipped(
+        Guid packageId, ILookup<Guid, Guid> edges, IReadOnlySet<Guid> onDevice, Func<Guid, bool> applies, IReadOnlySet<Guid> withVersion) =>
+        Closure(packageId, edges)
+            .Where(id => !onDevice.Contains(id))
+            .Select(id => (Id: id, Reason: !applies(id) ? "platform" : !withVersion.Contains(id) ? "noVersion" : ""))
+            .Where(s => s.Reason.Length > 0)
+            .ToList();
+
     /// <summary>
     /// Checks the new direct dependencies of a package against the existing ones of all other packages.
     /// Returns an error message or null.

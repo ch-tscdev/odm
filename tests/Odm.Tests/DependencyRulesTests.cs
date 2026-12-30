@@ -61,4 +61,31 @@ public class DependencyRulesTests
         var all = chain.Append(A).ToHashSet();
         Assert.NotNull(DependencyRules.Validate(A, [chain[0]], all, edges));
     }
+
+    [Fact]
+    public void Needed_by_lists_direct_dependents_on_the_device()
+    {
+        // A needs B, B needs C; D needs C but is not on the device.
+        var edges = Edges((A, B), (B, C), (D, C));
+
+        Assert.Equal([B], DependencyRules.NeededBy(C, [A, B, C], edges).ToArray());
+        Assert.Empty(DependencyRules.NeededBy(A, [A, B, C], edges));
+    }
+
+    [Fact]
+    public void Skipped_dependencies_are_reported_with_their_reason()
+    {
+        var edges = Edges((A, B), (A, C), (C, D));
+
+        // B: other platform, C: on the device, D (indirect): no version.
+        var skipped = DependencyRules.Skipped(A, edges, new HashSet<Guid> { A, C }, id => id != B, new HashSet<Guid> { A, B, C });
+
+        Assert.Equal(2, skipped.Count);
+        Assert.Contains((B, "platform"), skipped);
+        Assert.Contains((D, "noVersion"), skipped);
+    }
+
+    [Fact]
+    public void Dependency_that_is_only_not_created_yet_is_not_reported() =>
+        Assert.Empty(DependencyRules.Skipped(A, Edges((A, B)), new HashSet<Guid> { A }, _ => true, new HashSet<Guid> { A, B }));
 }

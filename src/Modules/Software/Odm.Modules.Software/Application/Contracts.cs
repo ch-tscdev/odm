@@ -71,10 +71,15 @@ public sealed record ProfileAssignmentDto(
     Guid Id, Guid ProfileId, string TargetKind, string Target, string? TargetName, DateTimeOffset CreatedAt,
     RolloutDto? Rollout, RolloutStatusDto? RolloutStatus);
 
+/// <summary>A required package that ODM does not install on a device. Reason: "platform" or "noVersion".</summary>
+public sealed record SkippedDependencyDto(string Name, string Reason);
+
+/// <summary>NeededBy: packages on the same device that directly require this one (device view only).</summary>
 public sealed record InstallationDto(
     Guid Id, Guid DeviceId, string? DeviceName, Guid PackageId, string PackageName,
     string? TargetVersion, string? InstalledVersion, string Status, int Attempts, string? Message,
-    DateTimeOffset UpdatedAt, bool Removal = false, IReadOnlyList<string>? WaitingFor = null);
+    DateTimeOffset UpdatedAt, bool Removal = false, IReadOnlyList<string>? WaitingFor = null,
+    IReadOnlyList<string>? NeededBy = null, IReadOnlyList<SkippedDependencyDto>? SkippedDependencies = null);
 
 public sealed record InstallTotalsDto(
     int Installed, int Pending, int Running, int Failed, int Removing, int RemovalFailed);

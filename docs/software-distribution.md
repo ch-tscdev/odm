@@ -44,6 +44,8 @@ A package can **require** other packages (package page, setting *Requires*).
   package fails, the dependent package stays waiting.
 - An explicit assignment of the required package stays as it is. A required package is installed even if an *uninstall* was assigned for it.
 - Required packages that do not apply to a device (other platform or distribution) or have no version are skipped and do not block.
+  The device page (tab *Software*) shows a note with the reason at the package that requires them.
+- The device page lists automatically added packages like assigned ones, with *Needed by ...* below the name.
 - Cycles are rejected; at most 20 direct dependencies per package and 10 levels of nesting. A required package counts as fulfilled with any
   installed version. Uninstalling a package never removes what it required. Deleting a package removes it from the *Requires* lists.
 
