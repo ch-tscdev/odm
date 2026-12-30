@@ -22,9 +22,12 @@ the PSADT files under `files/<sha256>.zip`.
 
 ## Export
 
-Select the objects. What a selected object needs is selected automatically and marked as such: the packages of a
-profile, required packages, the groups of a policy or window. You can deselect an automatically selected object; it
-then has to exist on the target instance already, otherwise the import refuses the objects that need it.
+Choose a kind on the left and select objects in the list; the numbers show how many of each kind are selected. The search
+applies to the kind shown (name and description). **Selected** lists everything that goes into the file.
+
+What a selected object needs is selected automatically (column *Needed by*): the packages of a profile, required
+packages, the groups of a policy or window. You can deselect it; it then has to exist on the target instance already,
+otherwise the import refuses the objects that need it.
 
 ## Import
 

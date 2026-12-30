@@ -22,6 +22,8 @@
   let catalog = $state<TransferEntryDto[]>([])
   let loading = $state(true)
   let failed = $state(false)
+  /** Kind shown in the list, or 'selected' for everything that goes into the file. */
+  let view = $state<(typeof kinds)[number] | 'selected'>('package')
   let filter = $state('')
   /** Explicitly chosen objects. */
   let chosen = $state(new Set<string>())
@@ -34,7 +36,7 @@
   const byKey = $derived(new Map(catalog.map((e) => [keyOf(e), e])))
 
   /** Requirements of the chosen objects, recursively (key → names of the objects that need it). */
-  const auto = $derived.by(() => {
+  function requirementsOf(chosen: Set<string>, excluded: Set<string>) {
     const needed = new Map<string, Set<string>>()
     const stack = [...chosen]
     const seen = new Set(stack)
@@ -53,7 +55,9 @@
       }
     }
     return needed
-  })
+  }
+
+  const auto = $derived(requirementsOf(chosen, excluded))
 
   const selected = $derived([...byKey.keys()].filter((k) => chosen.has(k) || auto.has(k)))
 
@@ -61,39 +65,44 @@
     return chosen.has(key) || auto.has(key)
   }
 
-  function toggle(key: string) {
+  function setSelected(keys: string[], on: boolean) {
     const nextChosen = new Set(chosen)
     const nextExcluded = new Set(excluded)
-    if (chosen.has(key)) nextChosen.delete(key)
-    else if (auto.has(key)) nextExcluded.add(key)
-    else {
+    for (const key of keys) {
       nextExcluded.delete(key)
-      nextChosen.add(key)
+      if (!on) nextChosen.delete(key)
+      else if (!auto.has(key)) nextChosen.add(key)
     }
+    if (!on) {
+      // Still needed by another selected object: leave it out explicitly.
+      const needed = requirementsOf(nextChosen, nextExcluded)
+      for (const key of keys) if (needed.has(key)) nextExcluded.add(key)
+    }
+    // Forget exclusions nothing selected needs any more, so that a later selection adds the object again.
+    const remaining = [...nextChosen, ...requirementsOf(nextChosen, nextExcluded).keys()]
+    const required = new Set(remaining.flatMap((k) => byKey.get(k)?.requires.map(keyOf) ?? []))
     chosen = nextChosen
-    excluded = nextExcluded
+    excluded = new Set([...nextExcluded].filter((k) => required.has(k)))
   }
 
-  function setAll(kind: string, on: boolean) {
-    const nextChosen = new Set(chosen)
-    const nextExcluded = new Set(excluded)
-    for (const entry of visible(kind)) {
-      const key = keyOf(entry)
-      if (on) {
-        nextChosen.add(key)
-        nextExcluded.delete(key)
-      } else {
-        nextChosen.delete(key)
-        nextExcluded.add(key)
-      }
-    }
-    chosen = nextChosen
-    excluded = nextExcluded
+  function show(next: typeof view) {
+    view = next
+    filter = ''
   }
 
-  function visible(kind: string) {
+  const visible = $derived.by(() => {
     const text = filter.trim().toLowerCase()
-    return catalog.filter((e) => e.kind === kind && (!text || e.name.toLowerCase().includes(text)))
+    return catalog.filter(
+      (e) =>
+        (view === 'selected' ? isChecked(keyOf(e)) : e.kind === view) &&
+        (!text || e.name.toLowerCase().includes(text) || (e.description ?? '').toLowerCase().includes(text)),
+    )
+  })
+  const visibleSelected = $derived(visible.filter((e) => isChecked(keyOf(e))).length)
+
+  function countOf(kind: string) {
+    const all = catalog.filter((e) => e.kind === kind)
+    return `${all.filter((e) => isChecked(keyOf(e))).length} / ${all.length}`
   }
 
   async function exportSelected() {
@@ -251,49 +260,91 @@
   />
 
   {#if tab === 'export'}
-    <p class="muted small hint">{i18n.t('tr.exportHint')}</p>
     {#if exportError}<p class="error" role="alert">{exportError}</p>{/if}
     {#if loading}
       <p class="muted">{i18n.t('devices.loading')}</p>
     {:else if failed}
       <p class="error">{i18n.t('devices.error')}</p>
     {:else}
-      <div class="toolbar">
-        <input bind:value={filter} placeholder={i18n.t('tr.search')} aria-label={i18n.t('tr.search')} />
-        <span class="muted small">{i18n.t('tr.selected', { count: selected.length })}</span>
-      </div>
-      <div class="kinds">
-        {#each kinds as kind}
-          {@const entries = visible(kind)}
-          <div class="card kind">
-            <header>
-              <h2>{i18n.t(`tr.kind.${kind}` as MessageKey)}</h2>
-              {#if entries.length > 0}
-                <button class="ghost" onclick={() => setAll(kind, true)}>{i18n.t('tr.all')}</button>
-                <button class="ghost" onclick={() => setAll(kind, false)}>{i18n.t('tr.none')}</button>
-              {/if}
-            </header>
-            {#if entries.length === 0}
-              <p class="muted small">{i18n.t('tr.empty')}</p>
-            {:else}
-              <ul>
-                {#each entries as entry (keyOf(entry))}
-                  {@const key = keyOf(entry)}
-                  <li>
-                    <label>
-                      <input type="checkbox" checked={isChecked(key)} onchange={() => toggle(key)} />
-                      <span class="name">{entry.name}</span>
-                      {#if auto.has(key)}
-                        <span class="badge run">{i18n.t('tr.auto', { names: [...auto.get(key)!].join(', ') })}</span>
-                      {/if}
-                    </label>
-                    {#if entry.description}<div class="muted small desc">{entry.description}</div>{/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+      {@const viewLabel = view === 'selected' ? i18n.t('tr.selection') : i18n.t(`tr.kind.${view}` as MessageKey)}
+      <div class="picker">
+        <div class="side">
+          <nav aria-label={i18n.t('tr.col.kind')}>
+            {#each kinds as kind}
+              <button type="button" class:active={view === kind} aria-current={view === kind} onclick={() => show(kind)}>
+                <span>{i18n.t(`tr.kind.${kind}` as MessageKey)}</span>
+                <span class="count">{countOf(kind)}</span>
+              </button>
+            {/each}
+            <button
+              type="button"
+              class="total"
+              class:active={view === 'selected'}
+              aria-current={view === 'selected'}
+              onclick={() => show('selected')}
+            >
+              <span>{i18n.t('tr.selected')}</span>
+              <span class="count">{selected.length}</span>
+            </button>
+          </nav>
+          <p class="muted small">{i18n.t('tr.exportHint')}</p>
+        </div>
+
+        <div class="card objects">
+          <div class="search">
+            <input
+              type="search"
+              bind:value={filter}
+              placeholder={i18n.t('tr.search', { kind: viewLabel })}
+              aria-label={i18n.t('tr.search', { kind: viewLabel })}
+            />
           </div>
-        {/each}
+          {#if visible.length === 0}
+            <p class="muted none">
+              {filter.trim() ? i18n.t('tr.noMatch') : view === 'selected' ? i18n.t('tr.noneSelected') : i18n.t('tr.empty')}
+            </p>
+          {:else}
+            <table>
+              <thead>
+                <tr>
+                  <th class="check">
+                    <input
+                      type="checkbox"
+                      aria-label={i18n.t('tr.selectAll')}
+                      title={i18n.t('tr.selectAll')}
+                      checked={visibleSelected === visible.length}
+                      indeterminate={visibleSelected > 0 && visibleSelected < visible.length}
+                      onchange={(e) => setSelected(visible.map(keyOf), e.currentTarget.checked)}
+                    />
+                  </th>
+                  {#if view === 'selected'}<th>{i18n.t('tr.col.kind')}</th>{/if}
+                  <th>{i18n.t('tr.col.name')}</th>
+                  <th>{i18n.t('tr.col.description')}</th>
+                  <th>{i18n.t('tr.col.neededBy')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each visible as entry (keyOf(entry))}
+                  {@const key = keyOf(entry)}
+                  <tr>
+                    <td class="check">
+                      <input
+                        type="checkbox"
+                        id={`tr-${key}`}
+                        checked={isChecked(key)}
+                        onchange={(e) => setSelected([key], e.currentTarget.checked)}
+                      />
+                    </td>
+                    {#if view === 'selected'}<td class="muted">{kindLabel(entry.kind)}</td>{/if}
+                    <td class="strong"><label for={`tr-${key}`}>{entry.name}</label></td>
+                    <td class="muted">{entry.description ?? ''}</td>
+                    <td class="muted">{auto.has(key) ? [...auto.get(key)!].join(', ') : ''}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {/if}
+        </div>
       </div>
     {/if}
   {:else if results}
@@ -407,51 +458,90 @@
   .small {
     font-size: 0.85rem;
   }
-  .toolbar {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .toolbar input {
-    max-width: 20rem;
-  }
-  .kinds {
+  .picker {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-    gap: 1rem;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 1.25rem;
     align-items: start;
   }
-  .kind header {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    margin-bottom: 0.5rem;
+  .side {
+    position: sticky;
+    top: calc(4rem + var(--banner-h, 0rem)); /* below the sticky top bar */
   }
-  .kind header h2 {
-    flex: 1;
+  .side p {
+    margin: 1rem 0.65rem 0;
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  nav {
     display: grid;
-    gap: 0.35rem;
-    max-height: 22rem;
-    overflow-y: auto;
+    gap: 0.15rem;
   }
-  li label {
+  nav button {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0.65rem;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+  }
+  nav button.active {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  nav .total {
+    margin-top: 0.5rem;
+  }
+  .count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* Same frame for every kind: fills the window and grows with longer lists. */
+  .objects {
+    padding: 0;
+    min-height: calc(100vh - 16rem - var(--banner-h, 0rem));
+  }
+  .search {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .search input {
+    width: 100%;
+  }
+  .none {
+    padding: 0 0.75rem;
+  }
+  .check {
+    width: 2.5rem;
+  }
+  .objects td {
+    overflow-wrap: anywhere;
+  }
+  .objects th,
+  .objects td {
+    padding: 0.4rem 0.75rem;
+  }
+  .objects .check input {
+    display: block;
+    min-height: 0;
+    width: 1rem;
+    height: 1.35rem;
+    margin: 0;
+  }
+  .objects td label {
+    display: block;
     cursor: pointer;
   }
-  .name {
-    font-weight: 500;
-  }
-  .desc {
-    margin-left: 1.6rem;
+  @media (max-width: 760px) {
+    .picker {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .side {
+      position: static;
+    }
+    .objects {
+      min-height: 0;
+    }
   }
   .form {
     display: grid;
