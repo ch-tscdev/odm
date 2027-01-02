@@ -11,6 +11,7 @@ permissions:
 jobs:
   uninstall-windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         shell: powershell
@@ -35,10 +36,10 @@ jobs:
             Start-Sleep -Seconds 5
             if ((Get-Service OpenDeviceManagerAgent).Status -ne 'Running') { Get-Content "$state\logs\agent.log"; throw 'The agent does not run.' }
           }
-          function Uninstall([string]$extra) {
-            $command = (Get-ItemProperty $key).QuietUninstallString + $extra
-            & cmd.exe /c "`"$command`""
-            if ($LASTEXITCODE -ne 0) { throw "Exit code $LASTEXITCODE" }
+          function Uninstall([string]$value, [string]$extra) {
+            $null, $program, $arguments = (Get-ItemProperty $key).$value -split '"', 3
+            $process = Start-Process $program "$arguments $extra" -Wait -PassThru -NoNewWindow
+            if ($process.ExitCode -ne 0) { throw "Exit code $($process.ExitCode)" }
             if (Get-Service OpenDeviceManagerAgent -ErrorAction SilentlyContinue) { throw 'The service is still there.' }
             if (Get-Process odm-agent -ErrorAction SilentlyContinue) { throw 'The agent is still running.' }
             foreach ($p in $dir, $key) { if (Test-Path $p) { throw "$p is still there." } }
@@ -48,12 +49,13 @@ jobs:
           Install
           Get-ItemProperty $key | Format-List DisplayName, DisplayVersion, Publisher, InstallDate, EstimatedSize, UninstallString
           if (-not (Get-Package -Name 'Open Device Manager Agent' -ProviderName Programs)) { throw 'Not listed as a program.' }
-          Uninstall ' -KeepData'
+          Uninstall QuietUninstallString '-KeepData'
           if (-not (Test-Path "$state\agent.json")) { throw '-KeepData removed the data.' }
 
           Copy-Item "$env:RUNNER_TEMP\copy" $dir -Recurse
           Install
-          Uninstall ''
+          # The command behind "Uninstall" in Programs and Features, without the question
+          Uninstall UninstallString '-NoPrompt'
           if (Test-Path $state) { throw "$state is still there." }
 
   uninstall-linux:
