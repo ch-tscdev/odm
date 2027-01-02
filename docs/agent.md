@@ -68,6 +68,28 @@ creates a new device that waits for approval (see *Reinstalling a device* below)
 Without HTTPS scripts and agent refuse to connect (testing only: `-AllowInsecureHttp` / `--allow-insecure-http`).
 Direct downloads with checksums: `GET /api/agent/packages`, `GET /api/agent/download/{platform}`.
 
+### Uninstalling the agent
+
+**Windows:** *Settings → Apps* or *Programs and Features* (`appwiz.cpl`), entry **Open Device Manager Agent**. It asks for
+confirmation and administrator rights. Unattended, e.g. from a script:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramFiles\OpenDeviceManager\uninstall.ps1" -Quiet
+```
+
+**Linux:** `sudo /opt/odm-agent/uninstall.sh`
+
+Both remove the service, the program, the registration with its credentials, the settings and the logs; Windows also the
+event log source and the entry itself. With `-KeepData` / `--keep-data` the state directory stays, so a later installation
+continues with the same registration (no token needed). Software installed through ODM stays. On Linux, versions pinned through ODM stay
+locked; the script lists the held APT packages.
+
+The agent (0.14.0 or later) writes the script and the Windows entry itself whenever its service starts, so agents installed
+earlier get them with the update. An agent without them is updated first by running the install command again.
+
+The device stays in ODM and goes offline; remove it there with *Delete device*, or click *Allow reinstall* before installing the agent
+again under the same name. With another `Agent:StateDirectory` than the default, delete that directory yourself.
+
 ### Deleting devices
 
 *Delete device* on the device page (operators) removes the device with everything ODM stores about it: inventory, installation

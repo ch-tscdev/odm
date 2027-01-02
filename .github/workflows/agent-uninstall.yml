@@ -1,0 +1,91 @@
+# Installs the agent as a service on real systems and removes it again.
+name: Agent uninstall
+
+on:
+  pull_request:
+    paths: ['src/Agent/**', '.github/workflows/agent-uninstall.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  uninstall-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/Agent/Odm.Agent/Odm.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -o "$env:ProgramFiles\OpenDeviceManager"
+      - name: Install, check the entry, uninstall
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:ProgramFiles\OpenDeviceManager"
+          $state = "$env:ProgramData\OpenDeviceManager"
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OpenDeviceManagerAgent'
+          function Install {
+            New-Item -ItemType Directory -Path $state -Force | Out-Null
+            '{"Agent":{"ServerUrl":"https://localhost:9"}}' | Set-Content "$state\agent.json" -Encoding ascii
+            New-Service -Name OpenDeviceManagerAgent -BinaryPathName "`"$dir\odm-agent.exe`"" -StartupType Automatic | Out-Null
+            & sc.exe failure OpenDeviceManagerAgent reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
+            Start-Service OpenDeviceManagerAgent
+            Start-Sleep -Seconds 5
+            if ((Get-Service OpenDeviceManagerAgent).Status -ne 'Running') { Get-Content "$state\logs\agent.log"; throw 'The agent does not run.' }
+          }
+          function Uninstall([string]$extra) {
+            $command = (Get-ItemProperty $key).QuietUninstallString + $extra
+            & cmd.exe /c "`"$command`""
+            if ($LASTEXITCODE -ne 0) { throw "Exit code $LASTEXITCODE" }
+            if (Get-Service OpenDeviceManagerAgent -ErrorAction SilentlyContinue) { throw 'The service is still there.' }
+            if (Get-Process odm-agent -ErrorAction SilentlyContinue) { throw 'The agent is still running.' }
+            foreach ($p in $dir, $key) { if (Test-Path $p) { throw "$p is still there." } }
+          }
+
+          Copy-Item $dir "$env:RUNNER_TEMP\copy" -Recurse
+          Install
+          Get-ItemProperty $key | Format-List DisplayName, DisplayVersion, Publisher, InstallDate, EstimatedSize, UninstallString
+          if (-not (Get-Package -Name 'Open Device Manager Agent' -ProviderName Programs)) { throw 'Not listed as a program.' }
+          Uninstall ' -KeepData'
+          if (-not (Test-Path "$state\agent.json")) { throw '-KeepData removed the data.' }
+
+          Copy-Item "$env:RUNNER_TEMP\copy" $dir -Recurse
+          Install
+          Uninstall ''
+          if (Test-Path $state) { throw "$state is still there." }
+
+  uninstall-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/Agent/Odm.Agent/Odm.Agent.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -o agent
+      - name: Install, uninstall
+        run: |
+          set -eux
+          install_agent() {
+            sudo mkdir -p /opt/odm-agent /var/lib/odm-agent
+            sudo cp agent/odm-agent agent/appsettings.json /opt/odm-agent/
+            echo '{"Agent":{"ServerUrl":"https://localhost:9"}}' | sudo tee /var/lib/odm-agent/agent.json >/dev/null
+            sudo cp deploy/odm-agent.service /etc/systemd/system/
+            sudo systemctl daemon-reload
+            sudo systemctl enable --now odm-agent
+            systemctl is-active odm-agent
+          }
+          gone() {
+            if systemctl cat odm-agent || pgrep -x odm-agent; then exit 1; fi
+            test ! -e /opt/odm-agent
+            test ! -e /etc/systemd/system/multi-user.target.wants/odm-agent.service
+          }
+          install_agent
+          sudo /opt/odm-agent/uninstall.sh --keep-data
+          gone
+          sudo test -e /var/lib/odm-agent/agent.json
+          install_agent
+          sudo /opt/odm-agent/uninstall.sh
+          gone
+          test ! -e /var/lib/odm-agent
