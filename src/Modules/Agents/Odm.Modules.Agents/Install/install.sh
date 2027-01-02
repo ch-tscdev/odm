@@ -125,3 +125,4 @@ systemctl enable odm-agent >/dev/null 2>&1
 systemctl restart odm-agent
 
 echo "Agent $VERSION installed and started. Status: systemctl status odm-agent"
+echo "To remove it: sudo $INSTALL_DIR/uninstall.sh"

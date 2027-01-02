@@ -103,6 +103,7 @@ try {
 
     Start-Service -Name $serviceName
     Write-Host "Agent $($package.Version) installed and started (service $serviceName)."
+    Write-Host 'To remove it: Settings > Apps, or "Programs and Features" (appwiz.cpl).'
 }
 finally {
     Remove-Item -Path $temp -Recurse -Force -ErrorAction SilentlyContinue

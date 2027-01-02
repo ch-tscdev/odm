@@ -2,6 +2,10 @@ using Microsoft.Extensions.Options;
 using Odm.Agent;
 using Odm.Agent.Jobs;
 using Odm.Agent.Os;
+using Odm.Agent.Uninstall;
+
+// First of all, so that an agent that does not start because of its configuration can still be uninstalled.
+var uninstallError = UninstallRegistration.TryEnsure();
 
 // Content root = program directory, not the working directory: under systemd that is "/", so appsettings.json next to the
 // program was not found. No reload on change: the default watches the content root with all subdirectories, which on
@@ -83,4 +87,11 @@ builder.Services.AddSingleton<JobExecutor>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<JobExecutor>());
 builder.Services.AddHostedService<AgentWorker>();
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+if (uninstallError is not null)
+{
+    host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Odm.Agent.Uninstall")
+        .LogWarning(uninstallError, "The uninstall script or entry could not be written.");
+}
+
+await host.RunAsync();
